@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T23:00:12Z",
+  "updatedAt": "2026-12-31T23:03:43Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -226,7 +226,10 @@
       "addedAt": "2026-12-31T21:22:58Z",
       "sizeBytes": 6373581,
       "vocalsFile": "goldman-je-te-donne.vocals.mp3",
-      "vocalsSizeBytes": 4249093
+      "vocalsSizeBytes": 4249093,
+      "needsOfficialSource": true,
+      "officialSourceStatus": "a_fournir",
+      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
     },
     {
       "id": "aya-nakamura-djadja",
