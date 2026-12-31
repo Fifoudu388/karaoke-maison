@@ -36,7 +36,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --quiet --upgrade pip
-          python -m pip install --quiet "yt-dlp[default]" "demucs" "pyyaml"
+          python -m pip install --quiet torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet "yt-dlp[default]" "demucs==4.0.1" "pyyaml"
 
       - name: Cookies YouTube (secret facultatif YT_COOKIES)
         env:
@@ -62,12 +63,19 @@ jobs:
           for song in songs[start:start + count]:
               env = dict(os.environ, SONG_ID=song["id"], TITLE=song["title"], ARTIST=song["artist"], QUERY=song["query"], OUT_DIR="out")
               try:
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "building"], env=env)
                   subprocess.run([sys.executable, "scripts/build_song.py"], env=env, check=True)
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "publishing"], env=env)
                   subprocess.run([sys.executable, "scripts/publish_song.py"], env=env, check=True)
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "ready"], env=env)
                   done += 1
               except subprocess.CalledProcessError as e:
                   print(f"ÉCHEC {song['id']}: {e}", flush=True)
                   failed.append(song["id"])
+                  try:
+                      subprocess.run([sys.executable, "scripts/status.py", "--mode", "error"], env=env)
+                  except Exception:
+                      pass
               finally:
                   for d in ("out", "work"):
                       shutil.rmtree(d, ignore_errors=True)
