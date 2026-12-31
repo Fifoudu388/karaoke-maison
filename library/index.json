@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:31:38Z",
+  "updatedAt": "2026-12-31T19:35:50Z",
   "songs": [
     {
       "id": "indochine-laventurier",
@@ -15,6 +15,20 @@
       "sourceUrl": "https://soundcloud.com/djgetdown/laventurier",
       "addedAt": "2026-12-31T19:31:26Z",
       "sizeBytes": 5908986
+    },
+    {
+      "id": "clara-luciani-la-grenade",
+      "title": "La grenade",
+      "artist": "Clara Luciani",
+      "duration": 198.79,
+      "audioFile": "clara-luciani-la-grenade.mp3",
+      "lyricsFile": "clara-luciani-la-grenade.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/user-477113748/clara-luciani-la-grenade",
+      "addedAt": "2026-12-31T19:35:46Z",
+      "sizeBytes": 4772348
     }
   ]
 }
