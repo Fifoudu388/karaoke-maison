@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T20:50:55Z",
+  "updatedAt": "2026-12-31T20:54:36Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "indochine-laventurier",
-      "title": "L'aventurier",
-      "artist": "Indochine",
-      "duration": 246.13,
-      "audioFile": "indochine-laventurier.mp3",
-      "lyricsFile": "indochine-laventurier.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/djgetdown/laventurier",
-      "addedAt": "2026-12-31T19:36:10Z",
-      "sizeBytes": 5908986
     },
     {
       "id": "cloclo-comme-dhabitude",
@@ -347,6 +333,25 @@
       "sizeBytes": 4669554,
       "vocalsFile": "clara-luciani-la-grenade.vocals.mp3",
       "vocalsSizeBytes": 3113072
+    },
+    {
+      "id": "indochine-laventurier",
+      "title": "L'aventurier",
+      "artist": "Indochine",
+      "duration": 232.93,
+      "audioFile": "indochine-laventurier.mp3",
+      "lyricsFile": "indochine-laventurier.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Indochine - L'aventurier (Clip officiel)",
+      "sourceChannel": "Indochine",
+      "sourceUrl": "https://www.youtube.com/watch?v=M7X6oYg6iro",
+      "addedAt": "2026-12-31T20:54:09Z",
+      "sizeBytes": 5591779,
+      "vocalsFile": "indochine-laventurier.vocals.mp3",
+      "vocalsSizeBytes": 3727888
     }
   ]
 }
