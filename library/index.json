@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:45:55Z",
+  "updatedAt": "2026-12-31T21:48:34Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "louise-attaque-jtemmene-au-vent",
-      "title": "J't'emmène au vent",
-      "artist": "Louise Attaque",
-      "duration": 188.59,
-      "audioFile": "louise-attaque-jtemmene-au-vent.mp3",
-      "lyricsFile": "louise-attaque-jtemmene-au-vent.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/niskens/louise-attaque-jtemmene-au-vent-vocals-lead-vox-by-niskens",
-      "addedAt": "2026-12-31T19:50:57Z",
-      "sizeBytes": 4527871
     },
     {
       "id": "partenaire-particulier-partenaire-particulier",
@@ -437,6 +423,25 @@
       "sizeBytes": 4772368,
       "vocalsFile": "vianney-je-men-vais.vocals.mp3",
       "vocalsSizeBytes": 3181613
+    },
+    {
+      "id": "louise-attaque-jtemmene-au-vent",
+      "title": "J't'emmène au vent",
+      "artist": "Louise Attaque",
+      "duration": 184.48,
+      "audioFile": "louise-attaque-jtemmene-au-vent.mp3",
+      "lyricsFile": "louise-attaque-jtemmene-au-vent.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Louise Attaque - J't'emmène au vent (Clip Officiel remasterisé)",
+      "sourceChannel": "Louise Attaque",
+      "sourceUrl": "https://www.youtube.com/watch?v=BRTDC9Z5UdE",
+      "addedAt": "2026-12-31T21:48:27Z",
+      "sizeBytes": 4429466,
+      "vocalsFile": "louise-attaque-jtemmene-au-vent.vocals.mp3",
+      "vocalsSizeBytes": 2953023
     }
   ]
 }
