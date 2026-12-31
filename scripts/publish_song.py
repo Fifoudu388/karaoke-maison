@@ -66,7 +66,7 @@ def main():
     (LIB / "lyrics").mkdir(parents=True, exist_ok=True)
     for attempt in range(10):
         run(["git", "fetch", "origin", "main"])
-        run(["git", "reset", "--hard", "origin/main"])
+        run(["git", "reset", "--hard", "FETCH_HEAD"])
         (LIB / "lyrics" / f"{song_id}.json").write_text(lyrics, encoding="utf-8")
         idx_path = LIB / "index.json"
         try:
