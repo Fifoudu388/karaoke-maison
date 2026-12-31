@@ -85,6 +85,59 @@ def http_text(url, timeout=20, headers=None):
         return r.read().decode("utf-8", "replace")
 
 
+_LAST_YTDLP_ERROR = ""
+
+
+def _pot_server_status() -> tuple[bool, str]:
+    """Vérifie si le serveur local bgutil-ytdlp-pot-provider répond sur /ping."""
+    url = os.environ.get("BGUTIL_POT_URL", "http://127.0.0.1:4416").rstrip("/") + "/ping"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=2) as r:
+            body = r.read().decode("utf-8", "replace").strip()[:160]
+        return True, f"serveur PO token joignable ({body})"
+    except Exception as e:  # noqa: BLE001
+        return False, f"serveur PO token injoignable sur {url} ({str(e)[:100]})"
+
+
+def classify_ytdlp_error(stderr: str | None = None) -> str:
+    """Transforme une erreur yt-dlp en message clair : cookies, jeton PO token ou vidéo."""
+    text = (stderr if stderr is not None else _LAST_YTDLP_ERROR) or ""
+    low = text.lower()
+    pot_ok, pot_msg = _pot_server_status()
+    if any(k in low for k in ("not a bot", "sign in to confirm", "login_required")):
+        if pot_ok:
+            return (
+                "YouTube refuse la lecture ('Sign in to confirm you're not a bot') alors que "
+                f"{pot_msg} : le jeton PO token a été refusé, ou les cookies YT_COOKIES sont "
+                "invalides/expirés, ou l'adresse IP du serveur est bloquée. Commence par vérifier "
+                "YT_COOKIES ; le jeton PO token seul ne suffit pas si les cookies sont mauvais."
+            )
+        return (
+            "YouTube refuse la lecture ('Sign in to confirm you're not a bot') et "
+            f"{pot_msg} : le jeton PO token est ABSENT. Vérifie que le plugin "
+            "bgutil-ytdlp-pot-provider est installé dans yt-dlp et que son serveur Node tourne "
+            "sur 127.0.0.1:4416."
+        )
+    if any(k in low for k in ("storyboard", "only images", "no video formats", "no audio formats", "requested format is not available")):
+        if pot_ok:
+            return (
+                "YouTube ne renvoie que des images/storyboards sans flux audio alors que "
+                f"{pot_msg} : le jeton PO token a été refusé ou l'adresse IP du datacenter est "
+                "bloquée. Les cookies seuls ne suffisent pas."
+            )
+        return (
+            "YouTube ne renvoie que des images/storyboards sans flux audio et "
+            f"{pot_msg} : le jeton PO token est ABSENT. Installe et lance le serveur "
+            "bgutil-ytdlp-pot-provider sur 127.0.0.1:4416."
+        )
+    if any(k in low for k in ("video unavailable", "private video", "has been removed", "not available in your country")):
+        return "La vidéo est indisponible (privée, supprimée ou bloquée dans cette région)."
+    if text.strip():
+        return "Erreur yt-dlp : " + text.strip().splitlines()[-1][:350]
+    return "Erreur yt-dlp inconnue (aucun détail)."
+
+
 # ----------------------------------------------------------------------------
 # Paroles (LRCLIB)
 # ----------------------------------------------------------------------------
@@ -808,12 +861,15 @@ def score_candidate(c: dict, title: str, artist: str, expected: float | None) ->
 
 def _yt_dlp_json(args: list[str], timeout: int = 120):
     """Lance yt-dlp en JSON sans polluer le journal avec le JSON brut."""
+    global _LAST_YTDLP_ERROR
     try:
         p = subprocess.run(yt_dlp_cmd(*args), capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
+        _LAST_YTDLP_ERROR = "yt-dlp : délai dépassé"
         log("yt-dlp : délai dépassé")
         return None
     if p.returncode != 0 or not p.stdout.strip():
+        _LAST_YTDLP_ERROR = (p.stderr or "").strip()[-2000:]
         if p.stderr.strip():
             log("yt-dlp info :", p.stderr.strip().splitlines()[-1][:200])
         return None
@@ -930,10 +986,8 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
     if not cands:
         if meta_fail > 0 and meta_ok == 0:
             raise RuntimeError(
-                "YT_COOKIES_INVALIDES: YouTube a refusé les métadonnées des vidéos "
-                "(Sign in to confirm you're not a bot). Le secret YT_COOKIES est expiré ou "
-                "invalide : réexporte cookies.txt depuis ton navigateur, remplace le secret "
-                "YT_COOKIES, puis relance."
+                "Lecture des métadonnées YouTube Music impossible : "
+                + classify_ytdlp_error(_LAST_YTDLP_ERROR)
             )
         if not any_song:
             _SELECTION_REASON = "Pas trouvé dans le catalogue YouTube Music"
@@ -971,6 +1025,7 @@ def cleanup_source():
 
 
 def try_yt_dlp(query: str, cookies: str | None, timeout=600) -> bool:
+    global _LAST_YTDLP_ERROR
     cleanup_source()
     args = [
         "--no-playlist", "--no-warnings", "--js-runtimes", "node",
@@ -986,9 +1041,14 @@ def try_yt_dlp(query: str, cookies: str | None, timeout=600) -> bool:
         log("yt-dlp : délai dépassé")
         return False
     ok = p.returncode == 0 and (WORK / "source.wav").exists() and (WORK / "source.wav").stat().st_size > 100_000
-    if not ok and p.stderr:
-        tail = "\n".join(p.stderr.strip().splitlines()[-2:])
-        log("yt-dlp échec:", tail[:300])
+    err_text = (p.stderr or "").strip()
+    if ok:
+        _LAST_YTDLP_ERROR = ""
+    else:
+        _LAST_YTDLP_ERROR = err_text[-2000:] or "yt-dlp n'a pas produit de fichier audio"
+        if err_text:
+            tail = "\n".join(err_text.splitlines()[-3:])
+            log("yt-dlp échec:", tail[:500])
     return ok
 
 
@@ -1086,8 +1146,8 @@ def download_audio(title: str, artist: str, query: str, expected: float | None) 
         if try_yt_dlp(query, cookies if cookies_ok else None):
             return label
         raise RuntimeError(
-            "Le lien YouTube fourni n'a pas pu être téléchargé (lien invalide, privé ou supprimé, "
-            "ou secret YT_COOKIES expiré/invalide) : " + query
+            "Téléchargement du lien YouTube fourni impossible : "
+            + classify_ytdlp_error(_LAST_YTDLP_ERROR) + " — lien : " + query
         )
     if is_url:
         log(f"Lien fourni prioritaire : {query}")
@@ -1105,8 +1165,8 @@ def download_audio(title: str, artist: str, query: str, expected: float | None) 
         if try_yt_dlp(chosen["url"], cookies if cookies_ok else None):
             return label
         raise RuntimeError(
-            "La version officielle YouTube Music a été trouvée mais le téléchargement a échoué "
-            "(cookies expirés ou vidéo indisponible) : " + str(chosen.get("url"))
+            "Téléchargement de la version officielle YouTube Music impossible : "
+            + classify_ytdlp_error(_LAST_YTDLP_ERROR) + " — " + str(chosen.get("url"))
         )
 
     # 3) Aucune version officielle : pas de repli sur un upload de fan ni SoundCloud.
