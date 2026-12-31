@@ -1,0 +1,19 @@
++ curl -fsSL --retry 3 https://envs.sh/thp6z2za.gz -o /tmp/bundle.tar.gz
++ rm -rf /tmp/bundle
++ mkdir -p /tmp/bundle
++ tar -xzf /tmp/bundle.tar.gz -C /tmp/bundle
++ '[' -f /tmp/bundle/.delete ']'
++ cp -a /tmp/bundle/. ./
++ git add -A
++ git diff --cached --quiet
++ git -c user.name=Freebuff -c user.email=freebuff@users.noreply.github.com commit -m 'Pipeline : statut de préparation des chansons'
+[main 5101526] Pipeline : statut de préparation des chansons
+ 3 files changed, 120 insertions(+), 2 deletions(-)
+ create mode 100644 scripts/status.py
++ git push origin HEAD:main
+To https://github.com/Fifoudu388/karaoke-maison
+ ! [remote rejected] HEAD -> main (refusing to allow a GitHub App to create or update workflow `.github/workflows/add-song.yml` without `workflows` permission)
+error: failed to push some refs to 'https://github.com/Fifoudu388/karaoke-maison'
++ report
++ set +x
+ECHEC
