@@ -2369,6 +2369,14 @@ input::placeholder {
 
 /* Bottom sheet on small screens */
 @media (max-width: 719px) {
+  .segmented .seg-add {
+    display: none;
+  }
+
+  .queue-meta .q-dur {
+    display: none;
+  }
+
   .modal-backdrop {
     align-items: flex-end;
     padding: 0;
