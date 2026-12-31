@@ -1,21 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T20:46:15Z",
+  "updatedAt": "2026-12-31T20:50:55Z",
   "songs": [
-    {
-      "id": "clara-luciani-la-grenade",
-      "title": "La grenade",
-      "artist": "Clara Luciani",
-      "duration": 198.79,
-      "audioFile": "clara-luciani-la-grenade.mp3",
-      "lyricsFile": "clara-luciani-la-grenade.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/user-477113748/clara-luciani-la-grenade",
-      "addedAt": "2026-12-31T19:35:46Z",
-      "sizeBytes": 4772348
-    },
     {
       "id": "tryo-hymne-de-nos-campagnes",
       "title": "L'hymne de nos campagnes",
@@ -342,6 +328,25 @@
       "sizeBytes": 7103317,
       "vocalsFile": "toto-africa.vocals.mp3",
       "vocalsSizeBytes": 4735576
+    },
+    {
+      "id": "clara-luciani-la-grenade",
+      "title": "La grenade",
+      "artist": "Clara Luciani",
+      "duration": 194.49,
+      "audioFile": "clara-luciani-la-grenade.mp3",
+      "lyricsFile": "clara-luciani-la-grenade.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "La grenade",
+      "sourceChannel": "Clara Luciani",
+      "sourceUrl": "https://www.youtube.com/watch?v=APeiyYpTEz4",
+      "addedAt": "2026-12-31T20:50:48Z",
+      "sizeBytes": 4669554,
+      "vocalsFile": "clara-luciani-la-grenade.vocals.mp3",
+      "vocalsSizeBytes": 3113072
     }
   ]
 }
