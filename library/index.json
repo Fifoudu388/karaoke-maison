@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T22:33:10Z",
+  "updatedAt": "2026-12-31T23:00:12Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -14,7 +14,10 @@
       "source": "Soundcloud",
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
-      "sizeBytes": 5764170
+      "sizeBytes": 5764170,
+      "needsOfficialSource": true,
+      "officialSourceStatus": "a_fournir",
+      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
     },
     {
       "id": "toto-africa",
