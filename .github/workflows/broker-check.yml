@@ -19,8 +19,10 @@ jobs:
           node-version: 20
       - name: Tester les serveurs
         run: |
-          npm init -y > /dev/null
-          npm install mqtt --no-audit --no-fund > /dev/null 2>&1
+          exec > /tmp/bc.log 2>&1
+          set -x
+          npm init -y
+          npm install mqtt --no-audit --no-fund
           cat > broker-check.mjs <<'EOF'
           import mqtt from 'mqtt';
           import fs from 'fs';
@@ -33,9 +35,9 @@ jobs:
           const out = [];
           for (const u of urls) {
             const r = await new Promise((res) => {
-              const t = setTimeout(() => res(`${u} -> TIMEOUT`), 15000);
+              const t = setTimeout(() => res(`${u} -> TIMEOUT`), 12000);
               try {
-                const c = mqtt.connect(u, { connectTimeout: 12000, reconnectPeriod: 0, clientId: 'kmcheck' + Math.random().toString(16).slice(2) });
+                const c = mqtt.connect(u, { connectTimeout: 10000, reconnectPeriod: 0, clientId: 'kmcheck' + Math.random().toString(16).slice(2) });
                 c.on('connect', () => { clearTimeout(t); c.publish('karaoke-maison/v1/CHECK/state', 'ping', () => { c.end(true); res(`${u} -> OK`); }); });
                 c.on('error', (e) => { clearTimeout(t); c.end(true); res(`${u} -> ERR ${e.message}`); });
               } catch (e) { clearTimeout(t); res(`${u} -> THROW ${e.message}`); }
@@ -43,14 +45,16 @@ jobs:
             out.push(r);
             console.log(r);
           }
-          fs.writeFileSync('broker-check.txt', out.join('\n') + '\n');
+          fs.writeFileSync('result.txt', out.join('\n') + '\n');
           EOF
-          node broker-check.mjs
+          node broker-check.mjs || true
+          { echo '=== Journal ==='; tail -c 4000 /tmp/bc.log; echo; echo '=== Resultat ==='; cat result.txt 2>/dev/null; } > broker-check.txt
       - name: Enregistrer le résultat
+        if: always()
         run: |
           git config user.name "Karaoke Bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add broker-check.txt
+          git add broker-check.txt result.txt
           git commit -m "Verification des serveurs MQTT" || true
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git pull --rebase origin main || true
+          git push origin HEAD:main || true
