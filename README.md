@@ -102,7 +102,8 @@ Depuis un serveur GitHub, YouTube demande une preuve de connexion (« Sign in to
 - **TV Samsung** : ouverture de `https://fifoudu388.github.io/karaoke-maison/#/tv` dans le navigateur de la TV, autorisation du son après **Démarrer**, plein écran, fluidité des animations et synchronisation des paroles avec le son. Les navigateurs de TV sont plus lents qu'un ordinateur : si ça saccade, la qualité audio reste la même, seules les animations ralentissent.
 - **iPhone** : ouvrir l'adresse dans Safari, la mettre sur l'écran d'accueil (icône karaoké), rejoindre avec le code / QR et vérifier que la TV réagit bien en direct.
 - **Synchronisation réelle** : téléphone en 4G/5G ou Wi-Fi et TV sur le Wi-Fi de la maison (les deux passent par Internet, pas besoin d'être sur le même réseau… mais le Wi-Fi de la TV doit avoir Internet).
-- **Au moins une chanson importée** : ajoute une première chanson (ou lance l'import de la sélection) pour valider la lecture audio sur la TV et le mot-à-mot.
+- **Lecture audio et mot-à-mot** : la bibliothèque contient déjà 24 classiques prêts à chanter (17 en mot-à-mot exact, 7 en paroles ligne par ligne avec mot-à-mot estimé). Lance une chanson depuis le téléphone et vérifie sur la TV que le son sort, que les paroles défilent en rythme et que le chanteur s'affiche.
+- **Ajout d'une nouvelle chanson** : demande par exemple « Goldman – Quand la musique est bonne » depuis le téléphone avec le jeton GitHub (voir § 3) et vérifie qu'elle se prépare puis se lance toute seule (2 à 6 minutes).
 - **Veille** : le navigateur de la TV peut se mettre en veille ; garde la page ouverte pendant la soirée.
 
 ## 5. Limites connues
