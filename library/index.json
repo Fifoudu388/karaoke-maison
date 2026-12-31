@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:15:25Z",
+  "updatedAt": "2026-12-31T21:19:52Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "queen-bohemian-rhapsody",
-      "title": "Bohemian Rhapsody",
-      "artist": "Queen",
-      "duration": 352.87,
-      "audioFile": "queen-bohemian-rhapsody.mp3",
-      "lyricsFile": "queen-bohemian-rhapsody.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/rizky-rilos/queen-bohemian-rhapsody",
-      "addedAt": "2026-12-31T19:42:11Z",
-      "sizeBytes": 8470658
     },
     {
       "id": "goldman-je-te-donne",
@@ -387,6 +373,25 @@
       "sizeBytes": 4483367,
       "vocalsFile": "piaf-la-vie-en-rose.vocals.mp3",
       "vocalsSizeBytes": 2988952
+    },
+    {
+      "id": "queen-bohemian-rhapsody",
+      "title": "Bohemian Rhapsody",
+      "artist": "Queen",
+      "duration": 359.45,
+      "audioFile": "queen-bohemian-rhapsody.mp3",
+      "lyricsFile": "queen-bohemian-rhapsody.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Queen – Bohemian Rhapsody (Official Video Remastered)",
+      "sourceChannel": "Queen Official",
+      "sourceUrl": "https://www.youtube.com/watch?v=fJ9rUzIMcZQ",
+      "addedAt": "2026-12-31T21:19:21Z",
+      "sizeBytes": 8628671,
+      "vocalsFile": "queen-bohemian-rhapsody.vocals.mp3",
+      "vocalsSizeBytes": 5752483
     }
   ]
 }
