@@ -1,5 +1,6 @@
 {
   "id": "abba-dancing-queen",
-  "updatedAt": "2026-12-31T23:30:11Z",
-  "status": "building"
+  "updatedAt": "2026-12-31T23:30:18Z",
+  "status": "error",
+  "message": "Téléchargement du lien YouTube fourni impossible : YouTube refuse la lecture ('Sign in to confirm you're not a bot') alors que serveur PO token joignable ({\"server_uptime\":9.501141151,\"version\":\"2.0.2\"}) : le jeton PO token a été refusé, ou les cookies YT_COOKIES sont invalides/expirés, ou l'adresse IP du serveur est bloquée. Commence par vérifier YT_COOKIES ; le jeton PO token seul ne suffit pas "
 }
