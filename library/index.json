@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:39:04Z",
+  "updatedAt": "2026-12-31T21:43:01Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "hallyday-allumer-le-feu",
-      "title": "Allumer le feu",
-      "artist": "Johnny Hallyday",
-      "duration": 333.97,
-      "audioFile": "hallyday-allumer-le-feu.mp3",
-      "lyricsFile": "hallyday-allumer-le-feu.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/abdjfab/allumer-le-feu-de-johnny-hallyday",
-      "addedAt": "2026-12-31T19:48:32Z",
-      "sizeBytes": 8016762
     },
     {
       "id": "vianney-je-men-vais",
@@ -427,6 +413,25 @@
       "sizeBytes": 3984308,
       "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
       "vocalsSizeBytes": 2656240
+    },
+    {
+      "id": "hallyday-allumer-le-feu",
+      "title": "Allumer le feu",
+      "artist": "Johnny Hallyday",
+      "duration": 329.2,
+      "audioFile": "hallyday-allumer-le-feu.mp3",
+      "lyricsFile": "hallyday-allumer-le-feu.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Allumer le feu",
+      "sourceChannel": "Johnny Hallyday Officiel",
+      "sourceUrl": "https://www.youtube.com/watch?v=U7aFfRFGiDQ",
+      "addedAt": "2026-12-31T21:42:52Z",
+      "sizeBytes": 7902683,
+      "vocalsFile": "hallyday-allumer-le-feu.vocals.mp3",
+      "vocalsSizeBytes": 5268493
     }
   ]
 }
