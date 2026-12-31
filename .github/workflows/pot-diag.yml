@@ -30,4 +30,4 @@ jobs:
           grep -aE "cookies=|CLIENT=|=====|pot:bgutil|PO Token|GVS|ERROR|Sign in|not a bot|storyboard|Only images|Requested format|No video formats|player_client|Downloading.*(client|player API)|lignes=|FIN|^Name:|^Version:|^Location:|^20[0-9]{2}\." /tmp/job.log | grep -av '\^\[\[36;1m' | sed -E 's/^test\tCookies et tests clients\t[^ ]+ //' | cut -c1-500 > report.txt || true
           wc -l report.txt
           B64=$(base64 -w0 report.txt)
-          gh api --method PUT "repos/${GH_REPO}/contents/diag-report.txt" -f message="Diag temporaire" -f content="$B64" -f branch=main >/dev/null
+          gh api --method PUT "repos/${GH_REPO}/contents/diag-report2.txt" -f message="Diag temporaire 2" -f content="$B64" -f branch=main >/dev/null
