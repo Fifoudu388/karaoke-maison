@@ -137,7 +137,7 @@
       "lyricsFile": "toto-africa.json",
       "hasVocals": true,
       "hasLyrics": true,
-      "hasWordSync": false,
+      "hasWordSync": true,
       "source": "YouTube Music",
       "sourceTitle": "Africa",
       "sourceChannel": "TOTO",
