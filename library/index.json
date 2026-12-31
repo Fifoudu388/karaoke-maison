@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:42:28Z",
+  "updatedAt": "2026-12-31T19:42:38Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -127,6 +127,20 @@
       "sourceUrl": "https://soundcloud.com/giorgiodance/papaoutai-stromae",
       "addedAt": "2026-12-31T19:42:04Z",
       "sizeBytes": 5569807
+    },
+    {
+      "id": "piaf-la-vie-en-rose",
+      "title": "La vie en rose",
+      "artist": "Édith Piaf",
+      "duration": 174.13,
+      "audioFile": "piaf-la-vie-en-rose.mp3",
+      "lyricsFile": "piaf-la-vie-en-rose.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/anacanas/la-vie-en-rose",
+      "addedAt": "2026-12-31T19:42:08Z",
+      "sizeBytes": 4180531
     },
     {
       "id": "queen-bohemian-rhapsody",
