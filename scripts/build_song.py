@@ -105,13 +105,20 @@ def classify_ytdlp_error(stderr: str | None = None) -> str:
     text = (stderr if stderr is not None else _LAST_YTDLP_ERROR) or ""
     low = text.lower()
     pot_ok, pot_msg = _pot_server_status()
+    if any(k in low for k in ("cookies are no longer valid", "rotated in the browser", "account cookies are no longer valid")):
+        return (
+            "YT_COOKIES invalides/expirés : YouTube indique explicitement que les cookies du compte ne "
+            "sont plus valides (ils ont probablement été renouvelés dans le navigateur). Réexporte "
+            "cookies.txt depuis le navigateur connecté, remplace le secret YT_COOKIES, puis relance. "
+            "Le fournisseur PO token bgutil ne peut pas remplacer une session cookies invalide."
+        )
     if any(k in low for k in ("not a bot", "sign in to confirm", "login_required")):
         if pot_ok:
             return (
-                "YouTube refuse la lecture ('Sign in to confirm you're not a bot') alors que "
-                f"{pot_msg} : le jeton PO token a été refusé, ou les cookies YT_COOKIES sont "
-                "invalides/expirés, ou l'adresse IP du serveur est bloquée. Commence par vérifier "
-                "YT_COOKIES ; le jeton PO token seul ne suffit pas si les cookies sont mauvais."
+                "Jeton PO token refusé ou adresse IP bloquée : YouTube refuse la lecture "
+                "('Sign in to confirm you're not a bot') alors que "
+                f"{pot_msg}. yt-dlp ne signale pas de cookies invalides ; le jeton PO token a été "
+                "refusé par YouTube (ou l'IP du datacenter est bloquée avant l'étape jeton)."
             )
         return (
             "YouTube refuse la lecture ('Sign in to confirm you're not a bot') et "
@@ -880,7 +887,7 @@ def _yt_dlp_json(args: list[str], timeout: int = 120):
 
 
 def yt_flat_search(query: str, cookies: str | None) -> list[dict]:
-    args = ["--flat-playlist", "--no-warnings", "-J", "--js-runtimes", "node"]
+    args = ["--flat-playlist", "-J", "--js-runtimes", "node"]
     if cookies:
         args += ["--cookies", cookies]
     args.append(query)
@@ -889,7 +896,7 @@ def yt_flat_search(query: str, cookies: str | None) -> list[dict]:
 
 
 def yt_video_meta(video_id: str, cookies: str | None) -> dict | None:
-    args = ["--no-playlist", "--no-warnings", "--skip-download", "-J", "--js-runtimes", "node"]
+    args = ["--no-playlist", "--skip-download", "-J", "--js-runtimes", "node"]
     if cookies:
         args += ["--cookies", cookies]
     args.append(f"https://music.youtube.com/watch?v={video_id}")
@@ -1013,7 +1020,12 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
 # Téléchargement audio
 # ----------------------------------------------------------------------------
 def yt_dlp_cmd(*args):
-    return [sys.executable, "-m", "yt_dlp", *args]
+    return [
+        sys.executable, "-m", "yt_dlp",
+        "--extractor-args", "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416",
+        "--extractor-args", "youtube:player_client=web_music,mweb,web,tv;fetch_pot=always",
+        *args,
+    ]
 
 
 def cleanup_source():
@@ -1028,7 +1040,7 @@ def try_yt_dlp(query: str, cookies: str | None, timeout=600) -> bool:
     global _LAST_YTDLP_ERROR
     cleanup_source()
     args = [
-        "--no-playlist", "--no-warnings", "--js-runtimes", "node",
+        "--no-playlist", "--js-runtimes", "node",
         "-f", "bestaudio/best", "-x", "--audio-format", "wav", "--audio-quality", "0",
         "--write-info-json", "-o", str(WORK / "source.%(ext)s"),
     ]
