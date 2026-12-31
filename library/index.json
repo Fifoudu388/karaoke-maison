@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:42:15Z",
+  "updatedAt": "2026-12-31T19:42:28Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -141,6 +141,20 @@
       "sourceUrl": "https://soundcloud.com/rizky-rilos/queen-bohemian-rhapsody",
       "addedAt": "2026-12-31T19:42:11Z",
       "sizeBytes": 8470658
+    },
+    {
+      "id": "goldman-je-te-donne",
+      "title": "Je te donne",
+      "artist": "Jean-Jacques Goldman",
+      "duration": 255.2,
+      "audioFile": "goldman-je-te-donne.mp3",
+      "lyricsFile": "goldman-je-te-donne.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/thibautsendu5un/jean-jacques-goldman-je-te-donne",
+      "addedAt": "2026-12-31T19:42:24Z",
+      "sizeBytes": 6126543
     }
   ]
 }
