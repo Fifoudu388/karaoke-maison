@@ -1,6 +1,5 @@
 {
   "id": "tryo-hymne-de-nos-campagnes",
-  "updatedAt": "2026-12-31T20:51:26Z",
-  "status": "error",
-  "message": "YouTube n'a pas pu fournir cette chanson même avec le secret YT_COOKIES (cookies expirés ou invalides, ou vidéo indisponible). Exporte de nouveau cookies.txt depuis ton navigateur et remplace le secret YT_COOKIES, puis réessaie."
+  "updatedAt": "2026-12-31T22:57:03Z",
+  "status": "building"
 }
