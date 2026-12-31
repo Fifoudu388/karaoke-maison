@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:38:36Z",
+  "updatedAt": "2026-12-31T19:39:17Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -71,6 +71,20 @@
       "sourceUrl": "https://soundcloud.com/user-959540797/juliette-armanet-le-dernier",
       "addedAt": "2026-12-31T19:38:28Z",
       "sizeBytes": 5194921
+    },
+    {
+      "id": "mae-il-est-ou-le-bonheur",
+      "title": "Il est où le bonheur",
+      "artist": "Christophe Maé",
+      "duration": 248.64,
+      "audioFile": "mae-il-est-ou-le-bonheur.mp3",
+      "lyricsFile": "mae-il-est-ou-le-bonheur.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/rene-simon-chanteur/il-est-ou-le-bonheur-reprise-christophe-mae-novembre-2017",
+      "addedAt": "2026-12-31T19:39:13Z",
+      "sizeBytes": 5969225
     }
   ]
 }
