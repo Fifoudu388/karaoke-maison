@@ -53,7 +53,7 @@ def main():
             check=False, env=env,
         )
     for attempt in range(4):
-        up = subprocess.run(["gh", "release", "upload", "library", str(mp3), "--repo", REPO, "--clobber", "--", f"{song_id}.mp3"],
+        up = subprocess.run(["gh", "release", "upload", "library", str(mp3), "--repo", REPO, "--clobber"],
                             text=True, capture_output=True, env=env)
         if up.returncode == 0:
             break
