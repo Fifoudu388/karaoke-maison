@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:49:04Z",
+  "updatedAt": "2026-12-31T19:51:01Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -295,6 +295,20 @@
       "sourceUrl": "https://soundcloud.com/lbmrmusic/vianney-je-men-vais-lbmr-revisionfree-download",
       "addedAt": "2026-12-31T19:49:00Z",
       "sizeBytes": 5083305
+    },
+    {
+      "id": "louise-attaque-jtemmene-au-vent",
+      "title": "J't'emmène au vent",
+      "artist": "Louise Attaque",
+      "duration": 188.59,
+      "audioFile": "louise-attaque-jtemmene-au-vent.mp3",
+      "lyricsFile": "louise-attaque-jtemmene-au-vent.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/niskens/louise-attaque-jtemmene-au-vent-vocals-lead-vox-by-niskens",
+      "addedAt": "2026-12-31T19:50:57Z",
+      "sizeBytes": 4527871
     }
   ]
 }
