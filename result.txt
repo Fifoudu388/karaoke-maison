@@ -1,4 +1,0 @@
-wss://broker.emqx.io:8084/mqtt -> OK
-wss://broker.hivemq.com:8884/mqtt -> OK
-wss://mqtt.eclipseprojects.io:443/mqtt -> ERR connack timeout
-wss://test.mosquitto.org:8081/mqtt -> ERR connack timeout
