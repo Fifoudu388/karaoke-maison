@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T20:57:41Z",
+  "updatedAt": "2026-12-31T21:00:21Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "armanet-le-dernier-jour-du-disco",
-      "title": "Le dernier jour du disco",
-      "artist": "Juliette Armanet",
-      "duration": 216.4,
-      "audioFile": "armanet-le-dernier-jour-du-disco.mp3",
-      "lyricsFile": "armanet-le-dernier-jour-du-disco.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/user-959540797/juliette-armanet-le-dernier",
-      "addedAt": "2026-12-31T19:38:28Z",
-      "sizeBytes": 5194921
     },
     {
       "id": "mae-il-est-ou-le-bonheur",
@@ -357,6 +343,25 @@
       "sizeBytes": 5996182,
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
       "vocalsSizeBytes": 3997499
+    },
+    {
+      "id": "armanet-le-dernier-jour-du-disco",
+      "title": "Le dernier jour du disco",
+      "artist": "Juliette Armanet",
+      "duration": 207.49,
+      "audioFile": "armanet-le-dernier-jour-du-disco.mp3",
+      "lyricsFile": "armanet-le-dernier-jour-du-disco.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Le Dernier Jour du Disco",
+      "sourceChannel": "Juliette Armanet",
+      "sourceUrl": "https://www.youtube.com/watch?v=hwJrQnMRSG4",
+      "addedAt": "2026-12-31T21:00:13Z",
+      "sizeBytes": 4981786,
+      "vocalsFile": "armanet-le-dernier-jour-du-disco.vocals.mp3",
+      "vocalsSizeBytes": 3321232
     }
   ]
 }
