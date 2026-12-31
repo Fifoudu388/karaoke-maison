@@ -1,5 +1,6 @@
 {
   "id": "indochine-laventurier",
-  "updatedAt": "2026-12-31T19:25:16Z",
-  "status": "publishing"
+  "updatedAt": "2026-12-31T19:26:04Z",
+  "status": "error",
+  "message": "La chanson est prête mais la publication dans la bibliothèque a échoué. Réessaie."
 }
