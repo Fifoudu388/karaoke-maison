@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:45:06Z",
+  "updatedAt": "2026-12-31T19:45:40Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -211,6 +211,20 @@
       "sourceUrl": "https://soundcloud.com/ptrptrptr/1a1",
       "addedAt": "2026-12-31T19:45:02Z",
       "sizeBytes": 5593631
+    },
+    {
+      "id": "aznavour-emmenez-moi",
+      "title": "Emmenez-moi",
+      "artist": "Charles Aznavour",
+      "duration": 218.57,
+      "audioFile": "aznavour-emmenez-moi.mp3",
+      "lyricsFile": "aznavour-emmenez-moi.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/se7esation/emmenez-moi-charles-aznavour",
+      "addedAt": "2026-12-31T19:45:37Z",
+      "sizeBytes": 5247571
     }
   ]
 }
