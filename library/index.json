@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:36:29Z",
+  "updatedAt": "2026-12-31T21:39:04Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "renaud-mistral-gagnant",
-      "title": "Mistral gagnant",
-      "artist": "Renaud",
-      "duration": 167.25,
-      "audioFile": "renaud-mistral-gagnant.mp3",
-      "lyricsFile": "renaud-mistral-gagnant.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/rickgoldman2/mistral-gagnant-renaud-1985",
-      "addedAt": "2026-12-31T19:48:07Z",
-      "sizeBytes": 4015630
     },
     {
       "id": "hallyday-allumer-le-feu",
@@ -422,6 +408,25 @@
       "sizeBytes": 4549189,
       "vocalsFile": "angele-balance-ton-quoi.vocals.mp3",
       "vocalsSizeBytes": 3032831
+    },
+    {
+      "id": "renaud-mistral-gagnant",
+      "title": "Mistral gagnant",
+      "artist": "Renaud",
+      "duration": 165.93,
+      "audioFile": "renaud-mistral-gagnant.mp3",
+      "lyricsFile": "renaud-mistral-gagnant.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube",
+      "sourceTitle": "Mistral gagnant",
+      "sourceChannel": "Renaud",
+      "sourceUrl": "https://www.youtube.com/watch?v=OXawsmu2Gtw",
+      "addedAt": "2026-12-31T21:38:52Z",
+      "sizeBytes": 3984308,
+      "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
+      "vocalsSizeBytes": 2656240
     }
   ]
 }
