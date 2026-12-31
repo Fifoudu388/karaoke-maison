@@ -1,0 +1,2 @@
+test	Cookies et tests clients	2026-12-31T23:37:28.4474458Z ^[[36;1mecho "cookies=$(wc -c < cookies.txt) octets"^[[0m
+test	Cookies et tests clients	2026-12-31T23:37:28.4609374Z cookies=3754 octets
