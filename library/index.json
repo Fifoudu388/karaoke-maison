@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T23:07:02Z",
+  "updatedAt": "2026-12-31T23:10:23Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -422,7 +422,10 @@
       "addedAt": "2026-12-31T22:21:16Z",
       "sizeBytes": 5996182,
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
-      "vocalsSizeBytes": 3997499
+      "vocalsSizeBytes": 3997499,
+      "needsOfficialSource": true,
+      "officialSourceStatus": "a_fournir",
+      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
     },
     {
       "id": "abba-dancing-queen",
