@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:44:49Z",
+  "updatedAt": "2026-12-31T19:45:06Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -197,6 +197,20 @@
       "sourceUrl": "https://soundcloud.com/simon-leclercq/02-celine-je-laime-a-mourir-francis-cabrel",
       "addedAt": "2026-12-31T19:44:45Z",
       "sizeBytes": 4002497
+    },
+    {
+      "id": "abba-dancing-queen",
+      "title": "Dancing Queen",
+      "artist": "ABBA",
+      "duration": 233.01,
+      "audioFile": "abba-dancing-queen.mp3",
+      "lyricsFile": "abba-dancing-queen.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/ptrptrptr/1a1",
+      "addedAt": "2026-12-31T19:45:02Z",
+      "sizeBytes": 5593631
     }
   ]
 }
