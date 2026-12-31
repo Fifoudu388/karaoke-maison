@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T20:54:36Z",
+  "updatedAt": "2026-12-31T20:57:41Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "cloclo-comme-dhabitude",
-      "title": "Comme d'habitude",
-      "artist": "Claude François",
-      "duration": 251.61,
-      "audioFile": "cloclo-comme-dhabitude.mp3",
-      "lyricsFile": "cloclo-comme-dhabitude.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/jean-christophe-federicci/comme-dhabitude-jean",
-      "addedAt": "2026-12-31T19:36:18Z",
-      "sizeBytes": 6040044
     },
     {
       "id": "armanet-le-dernier-jour-du-disco",
@@ -352,6 +338,25 @@
       "sizeBytes": 5591779,
       "vocalsFile": "indochine-laventurier.vocals.mp3",
       "vocalsSizeBytes": 3727888
+    },
+    {
+      "id": "cloclo-comme-dhabitude",
+      "title": "Comme d'habitude",
+      "artist": "Claude François",
+      "duration": 249.77,
+      "audioFile": "cloclo-comme-dhabitude.mp3",
+      "lyricsFile": "cloclo-comme-dhabitude.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube",
+      "sourceTitle": "Claude François - Comme d'habitude",
+      "sourceChannel": "Malabar Merlin",
+      "sourceUrl": "https://www.youtube.com/watch?v=kJl2ICLpj00",
+      "addedAt": "2026-12-31T20:57:28Z",
+      "sizeBytes": 5996182,
+      "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
+      "vocalsSizeBytes": 3997499
     }
   ]
 }
