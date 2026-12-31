@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:09:55Z",
+  "updatedAt": "2026-12-31T21:12:53Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "stromae-papaoutai",
-      "title": "Papaoutai",
-      "artist": "Stromae",
-      "duration": 232.01,
-      "audioFile": "stromae-papaoutai.mp3",
-      "lyricsFile": "stromae-papaoutai.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/giorgiodance/papaoutai-stromae",
-      "addedAt": "2026-12-31T19:42:04Z",
-      "sizeBytes": 5569807
     },
     {
       "id": "piaf-la-vie-en-rose",
@@ -377,6 +363,25 @@
       "sizeBytes": 5968576,
       "vocalsFile": "brel-ne-me-quitte-pas.vocals.mp3",
       "vocalsSizeBytes": 3979088
+    },
+    {
+      "id": "stromae-papaoutai",
+      "title": "Papaoutai",
+      "artist": "Stromae",
+      "duration": 232.52,
+      "audioFile": "stromae-papaoutai.mp3",
+      "lyricsFile": "stromae-papaoutai.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Stromae - papaoutai (Official Video)",
+      "sourceChannel": "Stromae",
+      "sourceUrl": "https://www.youtube.com/watch?v=oiKj0Z_Xnjc",
+      "addedAt": "2026-12-31T21:12:46Z",
+      "sizeBytes": 5582369,
+      "vocalsFile": "stromae-papaoutai.vocals.mp3",
+      "vocalsSizeBytes": 3721613
     }
   ]
 }
