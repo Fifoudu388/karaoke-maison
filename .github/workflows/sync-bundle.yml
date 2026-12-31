@@ -27,17 +27,26 @@ jobs:
         env:
           BUNDLE_URL: ${{ inputs.url }}
           COMMIT_MESSAGE: ${{ inputs.message }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          curl -fsSL --retry 3 "$BUNDLE_URL" -o /tmp/bundle.tar.gz
+          exec > >(tee /tmp/run.log) 2>&1
+          set -x
+          report() {
+            set +x
+            echo ECHEC >> /tmp/run.log
+            export B64="$(base64 -w0 /tmp/run.log)"
+            python3 -c 'import json,os; print(json.dumps({"message":"debug lot","content":os.environ["B64"]}))' > /tmp/body.json
+            curl -s -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/sync-debug.log" -d @/tmp/body.json > /dev/null || true
+          }
+          curl -fsSL --retry 3 "$BUNDLE_URL" -o /tmp/bundle.tar.gz || { report; exit 1; }
           rm -rf /tmp/bundle && mkdir -p /tmp/bundle
-          tar -xzf /tmp/bundle.tar.gz -C /tmp/bundle
+          tar -xzf /tmp/bundle.tar.gz -C /tmp/bundle || { report; exit 1; }
           if [ -f /tmp/bundle/.delete ]; then
-            while IFS= read -r f; do [ -n "$f" ] && rm -f "$f"; done < /tmp/bundle/.delete
+            while IFS= read -r f || [ -n "$f" ]; do [ -z "$f" ] || rm -f "$f"; done < /tmp/bundle/.delete
             rm -f /tmp/bundle/.delete
           fi
-          cp -a /tmp/bundle/. ./
-          git add -A
+          cp -a /tmp/bundle/. ./ || { report; exit 1; }
+          git add -A || { report; exit 1; }
           if git diff --cached --quiet; then echo "Rien à changer"; exit 0; fi
-          git -c user.name="Freebuff" -c user.email="freebuff@users.noreply.github.com" commit -m "$COMMIT_MESSAGE"
-          git push origin HEAD:main
+          git -c user.name="Freebuff" -c user.email="freebuff@users.noreply.github.com" commit -m "$COMMIT_MESSAGE" || { report; exit 1; }
+          git push origin HEAD:main || { report; exit 1; }
