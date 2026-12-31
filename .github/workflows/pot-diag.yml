@@ -1,0 +1,30 @@
+name: Diag PO token
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      job_id:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lire le journal du job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Fifoudu388/karaoke-maison
+          RUN_ID: ${{ inputs.run_id }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          gh run view "$RUN_ID" --job "$JOB_ID" --log > /tmp/job.log || true
+          wc -l /tmp/job.log
+          grep -nE "PO token|bgutil|Serveur|Cookies|=====|Lien fourni|yt-dlp|ERREUR|Exception|Traceback|ERROR|ÉCHEC|Téléchargement|VERSION|seeking|Titre|durée|Durée|paroles|Paroles|Terminé|Error|error|manifest|storyboard" /tmp/job.log | tail -n 120
