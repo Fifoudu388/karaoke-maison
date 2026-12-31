@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:30:45Z",
+  "updatedAt": "2026-12-31T21:33:44Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "aznavour-emmenez-moi",
-      "title": "Emmenez-moi",
-      "artist": "Charles Aznavour",
-      "duration": 218.57,
-      "audioFile": "aznavour-emmenez-moi.mp3",
-      "lyricsFile": "aznavour-emmenez-moi.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/se7esation/emmenez-moi-charles-aznavour",
-      "addedAt": "2026-12-31T19:45:37Z",
-      "sizeBytes": 5247571
     },
     {
       "id": "angele-balance-ton-quoi",
@@ -412,6 +398,25 @@
       "sizeBytes": 4808101,
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
       "vocalsSizeBytes": 3205435
+    },
+    {
+      "id": "aznavour-emmenez-moi",
+      "title": "Emmenez-moi",
+      "artist": "Charles Aznavour",
+      "duration": 213.68,
+      "audioFile": "aznavour-emmenez-moi.mp3",
+      "lyricsFile": "aznavour-emmenez-moi.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Charles Aznavour - Emmenez-moi (Audio Officiel + Paroles)",
+      "sourceChannel": "Charles Aznavour",
+      "sourceUrl": "https://www.youtube.com/watch?v=0OrKMaeQUx0",
+      "addedAt": "2026-12-31T21:33:32Z",
+      "sizeBytes": 5130358,
+      "vocalsFile": "aznavour-emmenez-moi.vocals.mp3",
+      "vocalsSizeBytes": 3420276
     }
   ]
 }
