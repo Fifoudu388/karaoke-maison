@@ -1,0 +1,24 @@
+name: Restaurer un asset
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: URL du lot
+        required: true
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restaurer les fichiers de la release library
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_URL: ${{ inputs.url }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "$BUNDLE_URL" -o /tmp/restore.tgz
+          mkdir -p /tmp/restore
+          tar xzf /tmp/restore.tgz -C /tmp/restore
+          ls -l /tmp/restore
+          gh release upload library /tmp/restore/abba-dancing-queen.mp3 /tmp/restore/abba-dancing-queen.vocals.mp3 --repo "${{ github.repository }}" --clobber
