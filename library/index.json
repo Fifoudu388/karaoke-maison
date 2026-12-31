@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:33:44Z",
+  "updatedAt": "2026-12-31T21:36:29Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "angele-balance-ton-quoi",
-      "title": "Balance ton quoi",
-      "artist": "Angèle",
-      "duration": 188.78,
-      "audioFile": "angele-balance-ton-quoi.mp3",
-      "lyricsFile": "angele-balance-ton-quoi.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/pauline_martin8/balance-ton-quoi-angele-cover",
-      "addedAt": "2026-12-31T19:46:31Z",
-      "sizeBytes": 4532238
     },
     {
       "id": "renaud-mistral-gagnant",
@@ -417,6 +403,25 @@
       "sizeBytes": 5130358,
       "vocalsFile": "aznavour-emmenez-moi.vocals.mp3",
       "vocalsSizeBytes": 3420276
+    },
+    {
+      "id": "angele-balance-ton-quoi",
+      "title": "Balance ton quoi",
+      "artist": "Angèle",
+      "duration": 189.48,
+      "audioFile": "angele-balance-ton-quoi.mp3",
+      "lyricsFile": "angele-balance-ton-quoi.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Balance ton quoi",
+      "sourceChannel": "Angèle",
+      "sourceUrl": "https://www.youtube.com/watch?v=YujAn8QpOWY",
+      "addedAt": "2026-12-31T21:36:22Z",
+      "sizeBytes": 4549189,
+      "vocalsFile": "angele-balance-ton-quoi.vocals.mp3",
+      "vocalsSizeBytes": 3032831
     }
   ]
 }
