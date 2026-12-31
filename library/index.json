@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:39:29Z",
+  "updatedAt": "2026-12-31T19:39:37Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -99,6 +99,20 @@
       "sourceUrl": "https://soundcloud.com/symbiose-rock/telephone-un-autre-monde-1",
       "addedAt": "2026-12-31T19:39:26Z",
       "sizeBytes": 6531550
+    },
+    {
+      "id": "brel-ne-me-quitte-pas",
+      "title": "Ne me quitte pas",
+      "artist": "Jacques Brel",
+      "duration": 249.13,
+      "audioFile": "brel-ne-me-quitte-pas.mp3",
+      "lyricsFile": "brel-ne-me-quitte-pas.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/worlds-heartbeat/jacques-brel-ne-me-quitte-pas",
+      "addedAt": "2026-12-31T19:39:27Z",
+      "sizeBytes": 5980464
     }
   ]
 }
