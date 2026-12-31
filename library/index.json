@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:43:01Z",
+  "updatedAt": "2026-12-31T21:45:55Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "vianney-je-men-vais",
-      "title": "Je m'en vais",
-      "artist": "Vianney",
-      "duration": 211.74,
-      "audioFile": "vianney-je-men-vais.mp3",
-      "lyricsFile": "vianney-je-men-vais.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/lbmrmusic/vianney-je-men-vais-lbmr-revisionfree-download",
-      "addedAt": "2026-12-31T19:49:00Z",
-      "sizeBytes": 5083305
     },
     {
       "id": "louise-attaque-jtemmene-au-vent",
@@ -432,6 +418,25 @@
       "sizeBytes": 7902683,
       "vocalsFile": "hallyday-allumer-le-feu.vocals.mp3",
       "vocalsSizeBytes": 5268493
+    },
+    {
+      "id": "vianney-je-men-vais",
+      "title": "Je m'en vais",
+      "artist": "Vianney",
+      "duration": 198.77,
+      "audioFile": "vianney-je-men-vais.mp3",
+      "lyricsFile": "vianney-je-men-vais.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Je m'en vais",
+      "sourceChannel": "Vianney Musique",
+      "sourceUrl": "https://www.youtube.com/watch?v=6xplkk9URbk",
+      "addedAt": "2026-12-31T21:45:41Z",
+      "sizeBytes": 4772368,
+      "vocalsFile": "vianney-je-men-vais.vocals.mp3",
+      "vocalsSizeBytes": 3181613
     }
   ]
 }
