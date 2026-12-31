@@ -37,6 +37,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Statut — préparation lancée
+        env:
+          SONG_ID: ${{ inputs.id }}
+        run: python3 scripts/status.py --mode building
+
       - name: Outils (ffmpeg, yt-dlp, Demucs, PyYAML)
         run: |
           sudo apt-get update -qq
@@ -63,9 +68,19 @@ jobs:
           ARTIST: ${{ inputs.artist }}
           QUERY: ${{ inputs.query }}
           OUT_DIR: out
-        run: python scripts/build_song.py
+        run: |
+          set -o pipefail
+          python scripts/build_song.py 2>&1 | tee build.log
+
+      - name: Statut — résultat de la préparation
+        if: always()
+        env:
+          SONG_ID: ${{ inputs.id }}
+          OUT_DIR: out
+        run: python3 scripts/status.py --mode auto
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: song-package
           path: out/
@@ -92,3 +107,15 @@ jobs:
           OUT_DIR: out
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_song.py
+
+      - name: Statut — publiée
+        if: success()
+        env:
+          SONG_ID: ${{ inputs.id }}
+        run: python3 scripts/status.py --mode ready
+
+      - name: Statut — échec de publication
+        if: failure()
+        env:
+          SONG_ID: ${{ inputs.id }}
+        run: python3 scripts/status.py --mode error --message "La chanson est prête mais la publication dans la bibliothèque a échoué. Réessaie."
