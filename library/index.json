@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:45:40Z",
+  "updatedAt": "2026-12-31T19:46:35Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -225,6 +225,20 @@
       "sourceUrl": "https://soundcloud.com/se7esation/emmenez-moi-charles-aznavour",
       "addedAt": "2026-12-31T19:45:37Z",
       "sizeBytes": 5247571
+    },
+    {
+      "id": "angele-balance-ton-quoi",
+      "title": "Balance ton quoi",
+      "artist": "Angèle",
+      "duration": 188.78,
+      "audioFile": "angele-balance-ton-quoi.mp3",
+      "lyricsFile": "angele-balance-ton-quoi.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/pauline_martin8/balance-ton-quoi-angele-cover",
+      "addedAt": "2026-12-31T19:46:31Z",
+      "sizeBytes": 4532238
     }
   ]
 }
