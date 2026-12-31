@@ -1,6 +1,6 @@
 {
   "id": "goldman-je-te-donne",
-  "updatedAt": "2026-12-31T23:03:44Z",
-  "status": "a_fournir",
-  "message": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+  "updatedAt": "2026-12-31T23:22:08Z",
+  "status": "error",
+  "message": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Jean-Jacques Goldman - Topic), à reconstruire après renouvellement du secret"
 }

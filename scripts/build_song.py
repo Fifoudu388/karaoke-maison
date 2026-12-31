@@ -867,6 +867,8 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
     cands: list[tuple[float, dict]] = []
     seen_ids: set[str] = set()
     any_song = False
+    meta_ok = 0
+    meta_fail = 0
 
     for qi, q in enumerate(queries):
         if cands:
@@ -903,6 +905,7 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
                 "rank": rank,
             }
             if meta:
+                meta_ok += 1
                 cand.update({
                     "title": meta.get("title") or raw_title,
                     "duration": meta.get("duration"),
@@ -917,6 +920,7 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
                     "view_count": meta.get("view_count"),
                 })
             else:
+                meta_fail += 1
                 log(f"  métadonnées indisponibles pour {vid} : {raw_title[:70]}")
             sc = score_candidate(cand, title, artist, expected)
             if sc is not None:
@@ -924,6 +928,13 @@ def select_youtube(title: str, artist: str, expected: float | None, cookies: str
                 cands.append((sc, cand))
 
     if not cands:
+        if meta_fail > 0 and meta_ok == 0:
+            raise RuntimeError(
+                "YT_COOKIES_INVALIDES: YouTube a refusé les métadonnées des vidéos "
+                "(Sign in to confirm you're not a bot). Le secret YT_COOKIES est expiré ou "
+                "invalide : réexporte cookies.txt depuis ton navigateur, remplace le secret "
+                "YT_COOKIES, puis relance."
+            )
         if not any_song:
             _SELECTION_REASON = "Pas trouvé dans le catalogue YouTube Music"
         else:
@@ -1075,7 +1086,8 @@ def download_audio(title: str, artist: str, query: str, expected: float | None) 
         if try_yt_dlp(query, cookies if cookies_ok else None):
             return label
         raise RuntimeError(
-            "Le lien YouTube fourni n'a pas pu être téléchargé (lien invalide, privé ou supprimé) : " + query
+            "Le lien YouTube fourni n'a pas pu être téléchargé (lien invalide, privé ou supprimé, "
+            "ou secret YT_COOKIES expiré/invalide) : " + query
         )
     if is_url:
         log(f"Lien fourni prioritaire : {query}")

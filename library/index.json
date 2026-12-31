@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T23:12:56Z",
+  "updatedAt": "2026-12-31T23:22:08Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -17,7 +17,7 @@
       "sizeBytes": 5764170,
       "needsOfficialSource": true,
       "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des versions Live et 2019 y sont proposées"
     },
     {
       "id": "toto-africa",
@@ -228,8 +228,8 @@
       "vocalsFile": "goldman-je-te-donne.vocals.mp3",
       "vocalsSizeBytes": 4249093,
       "needsOfficialSource": true,
-      "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+      "officialSourceStatus": "a_relancer",
+      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Jean-Jacques Goldman - Topic), à reconstruire après renouvellement du secret"
     },
     {
       "id": "aya-nakamura-djadja",
@@ -384,7 +384,7 @@
       "vocalsSizeBytes": 3854552,
       "needsOfficialSource": true,
       "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des reprises ou chaînes non officielles existent"
     },
     {
       "id": "sardou-les-lacs-du-connemara",
@@ -424,8 +424,8 @@
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
       "vocalsSizeBytes": 3997499,
       "needsOfficialSource": true,
-      "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+      "officialSourceStatus": "a_relancer",
+      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Claude François - Topic), à reconstruire après renouvellement du secret"
     },
     {
       "id": "abba-dancing-queen",
@@ -446,8 +446,8 @@
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
       "vocalsSizeBytes": 3205435,
       "needsOfficialSource": true,
-      "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Aucune version studio officielle dans YouTube Music (chaîne non officielle, titre différent ou durée introuvable)"
+      "officialSourceStatus": "a_relancer",
+      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (ABBA - Topic), à reconstruire après renouvellement du secret"
     },
     {
       "id": "renaud-mistral-gagnant",
