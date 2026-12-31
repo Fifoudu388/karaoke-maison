@@ -37,6 +37,10 @@ jobs:
         with:
           python-version: "3.11"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Statut — préparation lancée
         env:
           SONG_ID: ${{ inputs.id }}
@@ -49,6 +53,9 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet "yt-dlp[default]" "demucs" "pyyaml"
 
+      - name: Fournisseur PO token bgutil (gratuit, open source)
+        run: bash scripts/start_pot_provider.sh
+
       - name: Cookies YouTube (secret facultatif YT_COOKIES)
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
@@ -58,7 +65,7 @@ jobs:
             echo "YT_COOKIES_PATH=cookies.txt" >> "$GITHUB_ENV"
             echo "Cookies YouTube fournis."
           else
-            echo "Pas de cookies YouTube : sources publiques utilisées."
+            echo "Pas de cookies YouTube : le jeton PO token seul sera utilisé."
           fi
 
       - name: Préparer la chanson
