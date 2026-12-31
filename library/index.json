@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:51:35Z",
+  "updatedAt": "2026-12-31T19:52:42Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -323,6 +323,20 @@
       "sourceUrl": "https://soundcloud.com/user01-219078553/partenaire-particulier",
       "addedAt": "2026-12-31T19:51:31Z",
       "sizeBytes": 5954775
+    },
+    {
+      "id": "sardou-les-lacs-du-connemara",
+      "title": "Les lacs du Connemara",
+      "artist": "Michel Sardou",
+      "duration": 350.78,
+      "audioFile": "sardou-les-lacs-du-connemara.mp3",
+      "lyricsFile": "sardou-les-lacs-du-connemara.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/antonin-lopez-313125997/parodie-les-lacs-du-connemara",
+      "addedAt": "2026-12-31T19:52:27Z",
+      "sizeBytes": 8420515
     }
   ]
 }
