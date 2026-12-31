@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:00:21Z",
+  "updatedAt": "2026-12-31T21:03:30Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "mae-il-est-ou-le-bonheur",
-      "title": "Il est où le bonheur",
-      "artist": "Christophe Maé",
-      "duration": 248.64,
-      "audioFile": "mae-il-est-ou-le-bonheur.mp3",
-      "lyricsFile": "mae-il-est-ou-le-bonheur.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/rene-simon-chanteur/il-est-ou-le-bonheur-reprise-christophe-mae-novembre-2017",
-      "addedAt": "2026-12-31T19:39:13Z",
-      "sizeBytes": 5969225
     },
     {
       "id": "telephone-un-autre-monde",
@@ -362,6 +348,25 @@
       "sizeBytes": 4981786,
       "vocalsFile": "armanet-le-dernier-jour-du-disco.vocals.mp3",
       "vocalsSizeBytes": 3321232
+    },
+    {
+      "id": "mae-il-est-ou-le-bonheur",
+      "title": "Il est où le bonheur",
+      "artist": "Christophe Maé",
+      "duration": 253.72,
+      "audioFile": "mae-il-est-ou-le-bonheur.mp3",
+      "lyricsFile": "mae-il-est-ou-le-bonheur.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Christophe Maé - Il est où le bonheur (Clip officiel)",
+      "sourceChannel": "CHRISTOPHE MAÉ",
+      "sourceUrl": "https://www.youtube.com/watch?v=m5qXr9lLdwA",
+      "addedAt": "2026-12-31T21:03:22Z",
+      "sizeBytes": 6090875,
+      "vocalsFile": "mae-il-est-ou-le-bonheur.vocals.mp3",
+      "vocalsSizeBytes": 4060636
     }
   ]
 }
