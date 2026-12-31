@@ -169,11 +169,22 @@ def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = No
 
 
 def _lyrics_title_ok(hit_title: str, title: str) -> bool:
-    """Le titre de l'entrée lrc.red correspond-il au titre demandé (accents/ponctuation ignorés) ?"""
+    """Titre strictement identique (accents/ponctuation ignorés) pour éviter les versions live/film/remix."""
     nt, ht = norm(title), norm(hit_title)
     if not nt or not ht:
         return False
-    return ht == nt or nt in ht
+    return ht == nt
+
+
+def _lyrics_artist_ok(hit_artist: str, artist: str) -> bool:
+    """L'artiste de l'entrée correspond-il (au moins un mot significatif commun) ?"""
+    na, ha = norm(artist), norm(hit_artist)
+    if not na or not ha:
+        return False
+    words = [w for w in na.split() if len(w) >= 2]
+    if not words:
+        return True
+    return ha == na or any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", ha) for w in words)
 
 
 def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = None):
@@ -235,7 +246,9 @@ def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = No
     if duration is not None:
         # Un peu de marge avant lecture des métadonnées ; le choix final applique LYRICS_MAX_MATCH.
         hits = [h for h in hits if hdiff(h) <= LYRICS_MAX_MATCH + 0.75]
-    hits.sort(key=hdiff)
+    # Artiste identique d'abord ; un artiste translittéré (ex. ルノー pour Renaud) n'est
+    # accepté que si la durée colle presque exactement (même enregistrement).
+    hits.sort(key=lambda h: (0 if _lyrics_artist_ok(h.get("artist") or "", artist) else 1, hdiff(h)))
     out = []
     checked = 0
     for h in hits:
@@ -256,12 +269,20 @@ def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = No
         sync = str(meta.get("sync") or "").lower()
         if sync not in ("word", "line"):
             continue
+        meta_title = meta.get("title") or h.get("title") or ""
+        if not _lyrics_title_ok(meta_title, title):
+            continue
         dur = meta.get("duration") or h.get("duration")
         if duration is not None:
             try:
-                if abs(float(dur) - float(duration)) > LYRICS_MAX_MATCH:
-                    continue
+                d = abs(float(dur) - float(duration))
             except (TypeError, ValueError):
+                continue
+            if d > LYRICS_MAX_MATCH:
+                continue
+            art_ok = _lyrics_artist_ok(str(meta.get("artist") or h.get("artist") or ""), artist)
+            if not art_ok and d > 0.35:
+                log(f"lrc.red ignoré (artiste différent, durée à {d:.2f}s) : {isrc} {meta_title} — {meta.get('artist') or h.get('artist')}")
                 continue
         lyricsfile = None
         synced = None
