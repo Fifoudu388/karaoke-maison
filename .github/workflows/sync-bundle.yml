@@ -29,13 +29,15 @@ jobs:
           COMMIT_MESSAGE: ${{ inputs.message }}
         run: |
           set -e
+          git config user.name "Freebuff"
+          git config user.email "freebuff@users.noreply.github.com"
           curl -fsSL --retry 3 "$BUNDLE_URL" -o /tmp/bundle.tar.gz
           rm -rf /tmp/bundle && mkdir -p /tmp/bundle
           tar -xzf /tmp/bundle.tar.gz -C /tmp/bundle
           cp -a /tmp/bundle/. ./
           git add -A
           if git diff --cached --quiet; then echo "Rien à changer"; exit 0; fi
-          git -c user.name="Freebuff" -c user.email="freebuff@users.noreply.github.com" commit -m "$COMMIT_MESSAGE"
+          git commit -m "$COMMIT_MESSAGE"
           for i in 1 2 3 4 5 6; do
             if git push origin HEAD:main; then echo "Pousse"; exit 0; fi
             sleep 3
