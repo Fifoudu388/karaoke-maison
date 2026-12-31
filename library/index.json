@@ -256,7 +256,7 @@
       "lyricsFile": "brel-ne-me-quitte-pas.json",
       "hasVocals": true,
       "hasLyrics": true,
-      "hasWordSync": false,
+      "hasWordSync": true,
       "source": "YouTube Music",
       "sourceTitle": "Ne me quitte pas (Digitally Remastered)",
       "sourceChannel": "Jacques Brel",
