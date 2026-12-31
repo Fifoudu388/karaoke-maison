@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:36:12Z",
+  "updatedAt": "2026-12-31T19:36:21Z",
   "songs": [
     {
       "id": "indochine-laventurier",
@@ -43,6 +43,20 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
+    },
+    {
+      "id": "cloclo-comme-dhabitude",
+      "title": "Comme d'habitude",
+      "artist": "Claude François",
+      "duration": 251.61,
+      "audioFile": "cloclo-comme-dhabitude.mp3",
+      "lyricsFile": "cloclo-comme-dhabitude.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/jean-christophe-federicci/comme-dhabitude-jean",
+      "addedAt": "2026-12-31T19:36:18Z",
+      "sizeBytes": 6040044
     }
   ]
 }
