@@ -53,6 +53,9 @@ jobs:
           python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet "yt-dlp[default]" "demucs==4.1.0" numpy "pyyaml"
 
+      - name: Fournisseur PO token bgutil (gratuit, open source)
+        run: bash scripts/start_pot_provider.sh
+
       - name: Cookies YouTube (secret YT_COOKIES obligatoire pour reconstruire)
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
