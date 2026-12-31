@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:23:06Z",
+  "updatedAt": "2026-12-31T21:25:31Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "aya-nakamura-djadja",
-      "title": "Djadja",
-      "artist": "Aya Nakamura",
-      "duration": 165.84,
-      "audioFile": "aya-nakamura-djadja.mp3",
-      "lyricsFile": "aya-nakamura-djadja.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/torylanez/5-djadja",
-      "addedAt": "2026-12-31T19:44:10Z",
-      "sizeBytes": 3981773
     },
     {
       "id": "cabrel-je-laime-a-mourir",
@@ -397,6 +383,25 @@
       "sizeBytes": 6373581,
       "vocalsFile": "goldman-je-te-donne.vocals.mp3",
       "vocalsSizeBytes": 4249093
+    },
+    {
+      "id": "aya-nakamura-djadja",
+      "title": "Djadja",
+      "artist": "Aya Nakamura",
+      "duration": 175.01,
+      "audioFile": "aya-nakamura-djadja.mp3",
+      "lyricsFile": "aya-nakamura-djadja.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Aya Nakamura - Djadja (Clip officiel)",
+      "sourceChannel": "Aya Nakamura",
+      "sourceUrl": "https://www.youtube.com/watch?v=iPGgnzc34tY",
+      "addedAt": "2026-12-31T21:25:24Z",
+      "sizeBytes": 4201852,
+      "vocalsFile": "aya-nakamura-djadja.vocals.mp3",
+      "vocalsSizeBytes": 2801269
     }
   ]
 }
