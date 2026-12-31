@@ -56,4 +56,10 @@ jobs:
           git add -A || { report; exit 1; }
           if git diff --cached --quiet; then echo "Rien à changer"; exit 0; fi
           git -c user.name="Freebuff" -c user.email="freebuff@users.noreply.github.com" commit -m "$COMMIT_MESSAGE" || { report; exit 1; }
-          git push origin HEAD:main || { report; exit 1; }
+          OK=0
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:main; then OK=1; break; fi
+            sleep 4
+            git pull --rebase -X theirs origin main || { report; exit 1; }
+          done
+          [ "$OK" = "1" ] || { report; exit 1; }
