@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:35:50Z",
+  "updatedAt": "2026-12-31T19:36:12Z",
   "songs": [
     {
       "id": "indochine-laventurier",
@@ -29,6 +29,20 @@
       "sourceUrl": "https://soundcloud.com/user-477113748/clara-luciani-la-grenade",
       "addedAt": "2026-12-31T19:35:46Z",
       "sizeBytes": 4772348
+    },
+    {
+      "id": "tryo-hymne-de-nos-campagnes",
+      "title": "L'hymne de nos campagnes",
+      "artist": "Tryo",
+      "duration": 240.09,
+      "audioFile": "tryo-hymne-de-nos-campagnes.mp3",
+      "lyricsFile": "tryo-hymne-de-nos-campagnes.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
+      "addedAt": "2026-12-31T19:36:09Z",
+      "sizeBytes": 5764170
     }
   ]
 }
