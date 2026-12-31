@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:44:13Z",
+  "updatedAt": "2026-12-31T19:44:49Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -183,6 +183,20 @@
       "sourceUrl": "https://soundcloud.com/torylanez/5-djadja",
       "addedAt": "2026-12-31T19:44:10Z",
       "sizeBytes": 3981773
+    },
+    {
+      "id": "cabrel-je-laime-a-mourir",
+      "title": "Je l'aime à mourir",
+      "artist": "Francis Cabrel",
+      "duration": 166.7,
+      "audioFile": "cabrel-je-laime-a-mourir.mp3",
+      "lyricsFile": "cabrel-je-laime-a-mourir.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/simon-leclercq/02-celine-je-laime-a-mourir-francis-cabrel",
+      "addedAt": "2026-12-31T19:44:45Z",
+      "sizeBytes": 4002497
     }
   ]
 }
