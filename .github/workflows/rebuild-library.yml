@@ -18,6 +18,11 @@ on:
         required: false
         default: ""
         type: string
+      urls:
+        description: "Liens fournis : id=https://music.youtube.com/watch?v=... (un par ligne ou séparés par des virgules). Un lien fourni est prioritaire et reconstruit exactement cette vidéo."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -66,35 +71,94 @@ jobs:
           START: ${{ inputs.start }}
           COUNT: ${{ inputs.count }}
           IDS: ${{ inputs.ids }}
+          URLS: ${{ inputs.urls }}
           SOURCE_MODE: youtube
           YT_COOKIES_PATH: cookies.txt
         run: |
           python3 - <<'PY'
-          import json, os, shutil, subprocess, sys
+          import json, os, random, re, shutil, subprocess, sys, time
+          from datetime import datetime, timezone
           from pathlib import Path
 
+          def parse_urls(raw):
+              mapping = {}
+              for token in re.split(r"[\s,;]+", (raw or "").strip()):
+                  if not token or "=" not in token:
+                      continue
+                  sid, url = token.split("=", 1)
+                  sid, url = sid.strip(), url.strip()
+                  if not sid or not url:
+                      continue
+                  if not re.match(r"^https?://(music\.youtube\.com|(www\.|m\.)?youtube\.com|youtu\.be)/", url, re.I):
+                      print(f"Lien ignoré pour {sid} (YouTube Music ou YouTube attendu) : {url[:100]}", flush=True)
+                      continue
+                  mapping[sid] = url
+              return mapping
+
+          def mark_missing(song_id, reason):
+              for _ in range(10):
+                  subprocess.run(["git", "fetch", "origin", "main"], capture_output=True)
+                  subprocess.run(["git", "reset", "--hard", "FETCH_HEAD"], capture_output=True, check=True)
+                  p = Path("library/index.json")
+                  idx = json.loads(p.read_text(encoding="utf-8"))
+                  found = False
+                  for s in idx.get("songs") or []:
+                      if s.get("id") == song_id:
+                          s["needsOfficialSource"] = True
+                          s["officialSourceStatus"] = "a_fournir"
+                          s["needsOfficialReason"] = reason
+                          found = True
+                  if not found:
+                      return False
+                  idx["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                  p.write_text(json.dumps(idx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                  subprocess.run(["git", "add", "library/index.json"], check=True)
+                  c = subprocess.run(["git", "diff", "--cached", "--quiet"])
+                  if c.returncode != 0:
+                      subprocess.run(
+                          ["git", "-c", "user.name=Bibliothèque karaoké",
+                           "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+                           "commit", "-m", f"À fournir : {song_id} — version officielle YouTube Music introuvable"],
+                          capture_output=True, check=True,
+                      )
+                  push = subprocess.run(["git", "push", "origin", "HEAD:main"], capture_output=True, text=True)
+                  if push.returncode == 0:
+                      return True
+                  time.sleep(2 + random.random() * 4)
+              return False
+
+          url_map = parse_urls(os.environ.get("URLS", ""))
           index = json.loads(Path("library/index.json").read_text(encoding="utf-8"))
           songs = index.get("songs") or []
           ids = [x.strip() for x in os.environ.get("IDS", "").split(",") if x.strip()]
           if ids:
               selected = [s for s in songs if s.get("id") in ids]
+          elif url_map:
+              selected = [s for s in songs if s.get("id") in url_map]
           else:
               start = int(os.environ.get("START") or 0)
               count = int(os.environ.get("COUNT") or 0)
               selected = songs[start:start + count] if count > 0 else songs[start:]
+          if url_map:
+              print("Liens fournis (prioritaires, sans recherche automatique) :", ", ".join(sorted(url_map)), flush=True)
           print(f"À reconstruire : {len(selected)} chanson(s)", flush=True)
-          done, failed = 0, []
+          done, missing, failed = 0, [], []
           for song in selected:
               sid = song["id"]
               title = song.get("title") or ""
               artist = song.get("artist") or ""
-              env = dict(os.environ, SONG_ID=sid, TITLE=title, ARTIST=artist, QUERY=f"{artist} {title}".strip(), OUT_DIR="out")
+              provided_url = url_map.get(sid)
+              query = provided_url or f"{artist} {title}".strip()
+              env = dict(os.environ, SONG_ID=sid, TITLE=title, ARTIST=artist, QUERY=query, OUT_DIR="out")
               print(f"\n===== {sid} : {artist} - {title} =====", flush=True)
+              if provided_url:
+                  print(f"Lien fourni prioritaire : {provided_url}", flush=True)
               try:
                   subprocess.run([sys.executable, "scripts/status.py", "--mode", "building"], env=env)
                   with open("build.log", "w", encoding="utf-8") as logf:
                       p = subprocess.run([sys.executable, "scripts/build_song.py"], env=env, stdout=logf, stderr=subprocess.STDOUT)
-                  print(Path("build.log").read_text(encoding="utf-8", errors="replace")[-2500:], flush=True)
+                  log_text = Path("build.log").read_text(encoding="utf-8", errors="replace")
+                  print(log_text[-6000:], flush=True)
                   if p.returncode != 0:
                       raise subprocess.CalledProcessError(p.returncode, "build_song.py")
                   subprocess.run([sys.executable, "scripts/status.py", "--mode", "publishing"], env=env)
@@ -102,12 +166,32 @@ jobs:
                   subprocess.run([sys.executable, "scripts/status.py", "--mode", "ready"], env=env)
                   done += 1
               except subprocess.CalledProcessError as e:
-                  print(f"ÉCHEC {sid}: {e}", flush=True)
-                  failed.append(sid)
+                  log_text = ""
                   try:
-                      subprocess.run([sys.executable, "scripts/status.py", "--mode", "error"], env=env)
-                  except Exception:
+                      log_text = Path("build.log").read_text(encoding="utf-8", errors="replace")
+                  except OSError:
                       pass
+                  if "VERSION_OFFICIELLE_INTROUVABLE" in log_text:
+                      reason = "Version studio officielle introuvable dans le catalogue YouTube Music"
+                      for line in log_text.splitlines():
+                          if "VERSION_OFFICIELLE_INTROUVABLE|" in line:
+                              reason = line.split("VERSION_OFFICIELLE_INTROUVABLE|", 1)[1].strip()[:300]
+                      print(f"À FOURNIR {sid}: {reason}", flush=True)
+                      ok = mark_missing(sid, reason)
+                      if not ok:
+                          print(f"Impossible de marquer {sid} « à fournir » dans l'index.", flush=True)
+                      missing.append(sid)
+                      try:
+                          subprocess.run([sys.executable, "scripts/status.py", "--mode", "a_fournir", "--message", reason], env=env)
+                      except Exception:
+                          pass
+                  else:
+                      print(f"ÉCHEC {sid}: {e}", flush=True)
+                      failed.append(sid)
+                      try:
+                          subprocess.run([sys.executable, "scripts/status.py", "--mode", "error"], env=env)
+                      except Exception:
+                          pass
               finally:
                   for d in ("out", "work"):
                       shutil.rmtree(d, ignore_errors=True)
@@ -115,7 +199,7 @@ jobs:
                       Path("build.log").unlink()
                   except OSError:
                       pass
-          print(f"\nTerminé : {done} reconstruite(s) depuis YouTube Music, échecs : {failed}", flush=True)
-          if done == 0:
+          print(f"\nTerminé : {done} reconstruite(s) depuis YouTube Music, à fournir : {missing}, échecs : {failed}", flush=True)
+          if done == 0 and not missing:
               sys.exit(1)
           PY
