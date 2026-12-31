@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T22:25:10Z",
+  "updatedAt": "2026-12-31T22:28:01Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -302,25 +302,6 @@
       "vocalsSizeBytes": 3032831
     },
     {
-      "id": "renaud-mistral-gagnant",
-      "title": "Mistral gagnant",
-      "artist": "Renaud",
-      "duration": 165.93,
-      "audioFile": "renaud-mistral-gagnant.mp3",
-      "lyricsFile": "renaud-mistral-gagnant.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "YouTube",
-      "sourceTitle": "Mistral gagnant",
-      "sourceChannel": "Renaud",
-      "sourceUrl": "https://www.youtube.com/watch?v=OXawsmu2Gtw",
-      "addedAt": "2026-12-31T21:38:52Z",
-      "sizeBytes": 3984308,
-      "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
-      "vocalsSizeBytes": 2656240
-    },
-    {
       "id": "hallyday-allumer-le-feu",
       "title": "Allumer le feu",
       "artist": "Johnny Hallyday",
@@ -452,6 +433,25 @@
       "sizeBytes": 5903363,
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
       "vocalsSizeBytes": 3935609
+    },
+    {
+      "id": "renaud-mistral-gagnant",
+      "title": "Mistral gagnant",
+      "artist": "Renaud",
+      "duration": 165.93,
+      "audioFile": "renaud-mistral-gagnant.mp3",
+      "lyricsFile": "renaud-mistral-gagnant.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Mistral gagnant",
+      "sourceChannel": "Renaud",
+      "sourceUrl": "https://www.youtube.com/watch?v=OXawsmu2Gtw",
+      "addedAt": "2026-12-31T22:27:51Z",
+      "sizeBytes": 3984308,
+      "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
+      "vocalsSizeBytes": 2656240
     }
   ]
 }
