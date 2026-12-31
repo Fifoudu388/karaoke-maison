@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:39:17Z",
+  "updatedAt": "2026-12-31T19:39:29Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -85,6 +85,20 @@
       "sourceUrl": "https://soundcloud.com/rene-simon-chanteur/il-est-ou-le-bonheur-reprise-christophe-mae-novembre-2017",
       "addedAt": "2026-12-31T19:39:13Z",
       "sizeBytes": 5969225
+    },
+    {
+      "id": "telephone-un-autre-monde",
+      "title": "Un autre monde",
+      "artist": "Téléphone",
+      "duration": 272.09,
+      "audioFile": "telephone-un-autre-monde.mp3",
+      "lyricsFile": "telephone-un-autre-monde.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/symbiose-rock/telephone-un-autre-monde-1",
+      "addedAt": "2026-12-31T19:39:26Z",
+      "sizeBytes": 6531550
     }
   ]
 }
