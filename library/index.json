@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:48:41Z",
+  "updatedAt": "2026-12-31T19:49:04Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -281,6 +281,20 @@
       "sourceUrl": "https://soundcloud.com/abdjfab/allumer-le-feu-de-johnny-hallyday",
       "addedAt": "2026-12-31T19:48:32Z",
       "sizeBytes": 8016762
+    },
+    {
+      "id": "vianney-je-men-vais",
+      "title": "Je m'en vais",
+      "artist": "Vianney",
+      "duration": 211.74,
+      "audioFile": "vianney-je-men-vais.mp3",
+      "lyricsFile": "vianney-je-men-vais.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/lbmrmusic/vianney-je-men-vais-lbmr-revisionfree-download",
+      "addedAt": "2026-12-31T19:49:00Z",
+      "sizeBytes": 5083305
     }
   ]
 }
