@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:42:08Z",
+  "updatedAt": "2026-12-31T19:42:15Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -127,6 +127,20 @@
       "sourceUrl": "https://soundcloud.com/giorgiodance/papaoutai-stromae",
       "addedAt": "2026-12-31T19:42:04Z",
       "sizeBytes": 5569807
+    },
+    {
+      "id": "queen-bohemian-rhapsody",
+      "title": "Bohemian Rhapsody",
+      "artist": "Queen",
+      "duration": 352.87,
+      "audioFile": "queen-bohemian-rhapsody.mp3",
+      "lyricsFile": "queen-bohemian-rhapsody.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/rizky-rilos/queen-bohemian-rhapsody",
+      "addedAt": "2026-12-31T19:42:11Z",
+      "sizeBytes": 8470658
     }
   ]
 }
