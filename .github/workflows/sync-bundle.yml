@@ -34,10 +34,18 @@ jobs:
           report() {
             set +x
             echo ECHEC >> /tmp/run.log
-            { echo -n '{"message":"debug lot","content":"'; base64 -w0 /tmp/run.log; echo -n '"}'; } > /tmp/body.json
-            curl -s -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/sync-debug.log" -d @/tmp/body.json > /dev/null || true
+            C=$(base64 -w0 /tmp/run.log)
+            API="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/sync-debug.log"
+            SHA=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$API" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("sha","") or "")' 2>/dev/null || true)
+            if [ -n "$SHA" ]; then
+              { echo -n '{"message":"debug lot","sha":"'; echo -n "$SHA"; echo -n '","content":"'; echo -n "$C"; echo -n '"}'; } > /tmp/body.json
+            else
+              { echo -n '{"message":"debug lot","content":"'; echo -n "$C"; echo -n '"}'; } > /tmp/body.json
+            fi
+            curl -s -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API" -d @/tmp/body.json > /dev/null || true
           }
-          curl -fsSL --retry 3 "$BUNDLE_URL" -o /tmp/bundle.tar.gz || { report; exit 1; }
+          echo "URL=$BUNDLE_URL"
+          curl -fsSL --retry 2 "$BUNDLE_URL" -o /tmp/bundle.tar.gz || { report; exit 1; }
           rm -rf /tmp/bundle && mkdir -p /tmp/bundle
           tar -xzf /tmp/bundle.tar.gz -C /tmp/bundle || { report; exit 1; }
           if [ -f /tmp/bundle/.delete ]; then
