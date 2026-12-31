@@ -1,6 +1,5 @@
 {
   "id": "indochine-laventurier",
-  "updatedAt": "2026-12-31T19:17:02Z",
-  "status": "error",
-  "message": "commande échouée (1) : /opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m demucs -n — raise RuntimeError(f\"Couldn't find appropriate backend to handle uri {uri} and format {format}.\") | RuntimeError: Couldn't find appropriate backend to handle uri work/sep/htdemucs/source/vocals.wav and format None."
+  "updatedAt": "2026-12-31T19:21:27Z",
+  "status": "building"
 }
