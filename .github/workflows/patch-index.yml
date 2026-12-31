@@ -19,19 +19,10 @@ jobs:
           for i in 1 2 3 4 5 6; do
             git fetch origin main
             git reset --hard FETCH_HEAD
-            python3 - <<'PY'
-import json
-p='library/index.json'
-d=json.load(open(p,encoding='utf-8'))
-for s in d.get('songs',[]):
-    if s.get('id')=='toto-africa':
-        s['hasWordSync']=True
-json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)
-open(p,'a',encoding='utf-8').write('\n')
-PY
-            if git diff --quiet; then echo "Rien à changer"; exit 0; fi
+            python3 -c "import json; p='library/index.json'; d=json.load(open(p,encoding='utf-8')); [s.update({'hasWordSync': True}) for s in d.get('songs',[]) if s.get('id')=='toto-africa']; open(p,'w',encoding='utf-8').write(json.dumps(d,ensure_ascii=False,indent=2)+'\n')"
+            if git diff --quiet; then echo "Rien a changer"; exit 0; fi
             git add library/index.json
-            git -c user.name="Bibliothèque karaoké" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bibliothèque : Africa — paroles mot-à-mot (LRCLIB 3636036)"
+            git -c user.name="Bibliotheque karaoke" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bibliotheque : Africa - paroles mot-a-mot (LRCLIB 3636036)"
             if git push origin HEAD:main; then echo "Pousse"; exit 0; fi
             sleep 3
           done
