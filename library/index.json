@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:48:36Z",
+  "updatedAt": "2026-12-31T19:48:41Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -253,6 +253,20 @@
       "sourceUrl": "https://soundcloud.com/rickgoldman2/mistral-gagnant-renaud-1985",
       "addedAt": "2026-12-31T19:48:07Z",
       "sizeBytes": 4015630
+    },
+    {
+      "id": "toto-africa",
+      "title": "Africa",
+      "artist": "Toto",
+      "duration": 300.12,
+      "audioFile": "toto-africa.mp3",
+      "lyricsFile": "toto-africa.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/ferlo_argentina/toto-africa-fernando-lopez-pina-remix",
+      "addedAt": "2026-12-31T19:48:28Z",
+      "sizeBytes": 7204230
     },
     {
       "id": "hallyday-allumer-le-feu",
