@@ -1,0 +1,13 @@
+{
+  "name": "Karaoké Maison",
+  "short_name": "Karaoké",
+  "description": "La scène de la famille : dashboard mobile et écran TV synchronisé.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#08070f",
+  "theme_color": "#0b0a12",
+  "lang": "fr",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

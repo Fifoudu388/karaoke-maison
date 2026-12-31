@@ -1,12 +1,8 @@
 node_modules/
 dist/
-work/
-out/
-cookies.txt
-public/devlib/
-*.tsbuildinfo
-.DS_Store
-.env
 .env.local
-test-results/
-playwright-report/
+public/devlib/
+.tmp-e2e.mjs
+.shots/
+*.log
+.DS_Store
