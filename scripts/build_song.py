@@ -3,22 +3,25 @@
 
 Étapes :
   1. Cherche les paroles synchronisées sur LRCLIB (et la durée attendue).
-  2. Télécharge l'audio : YouTube (yt-dlp, avec cookies si fournis), puis
-     instances Invidious/Piped, puis SoundCloud, puis URL directe.
+  2. Télécharge l'audio : YouTube Music / YouTube en priorité (yt-dlp, avec les
+     cookies du secret YT_COOKIES s'ils sont fournis). Repli SoundCloud très
+     filtré (titre, artiste, durée exacte, aucun mot interdit) uniquement si
+     aucun cookie n'est configuré. Dès que les cookies sont là, YouTube est la
+     seule source : pas de repli silencieux.
   3. Sépare la voix avec Demucs (htdemucs) et garde l'instrumental en MP3.
   4. Écrit out/<id>.mp3, out/<id>.json (paroles) et out/meta.json.
 
-Variables d'environnement : SONG_ID, TITLE, ARTIST, QUERY, OUT_DIR (défaut « out »).
+Variables d'environnement : SONG_ID, TITLE, ARTIST, QUERY, OUT_DIR (défaut « out »),
+SOURCE_MODE (« auto » par défaut, ou « youtube » pour interdire SoundCloud).
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
-import shutil
 import subprocess
 import sys
-import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -30,16 +33,6 @@ import yaml
 UA = "KaraokeMaison/1.0 (https://github.com/Fifoudu388/karaoke-maison)"
 WORK = Path("work")
 OUT = Path(os.environ.get("OUT_DIR", "out"))
-
-INVIDIOUS_INSTANCES = [
-    "https://invidious.nerdvpn.de",
-    "https://invidious.tiekoetter.com",
-    "https://inv.nadeko.net",
-    "https://yewtu.be",
-    "https://invidious.privacyredirect.com",
-    "https://iv.melmac.space",
-    "https://invidious.f5.si",
-]
 
 
 def log(*a):
@@ -215,6 +208,331 @@ def choose_lyrics(cands, duration: float | None):
 
 
 # ----------------------------------------------------------------------------
+# Choix de la version (YouTube Music / YouTube) et filtrage strict
+# ----------------------------------------------------------------------------
+# Mots qui trahissent une version non studio (remix, live, reprise, accéléré…).
+BAD_WORDS = (
+    "remix", "remixes", "remixed", "rmx", "mix", "mashup", "medley", "bootleg",
+    "live", "concert", "en concert", "en direct", "festival", "bercy", "zenith",
+    "olympia", "stade de france", "zénith", "acoustic", "acoustique", "unplugged",
+    "cover", "reprise", "karaoke", "karaoké", "karaok", "instrumental", "instrumentale",
+    "slowed", "sped up", "speed up", "spedup", "accéléré", "accelere", "nightcore",
+    "reverb", "8d", "bass boosted", "bass boost", "extended", "edit", "piano",
+    "tribute", "hommage", "parody", "parodie", "reaction", "react", "1 hour",
+    "10 hours", "loop", "duo", "feat", "featuring", "uptempo", "club", "lullaby",
+    "music box", "8 bit", "8bit", "meme", "ai cover", "chopped", "screwed",
+    "jersey club", "tiktok", "reggae version", "country version", "metal version",
+    "punk version", "orchestral", "classical version", "lofi", "lo fi",
+    "archive", "ina", "victoires de la musique", "top of the pops", "topop", "taratata",
+    "champs elysees", "vivement dimanche", "forest national", "traduction", "turce",
+    "çeviri", "ceviri", "sub español", "subtitulado", "reaction video", "karaoke version",
+)
+_BAD_RE = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(w) for w in BAD_WORDS) + r")(?![a-z0-9])")
+# Mots en plus, interdits uniquement pour SoundCloud (vidéos « paroles » tierces, DJ…).
+SC_BAD_WORDS = ("lyrics", "lyric", "paroles", "parole", "dj", "remix", "version", "remaster", "hq", "hd")
+_SC_BAD_RE = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(w) for w in SC_BAD_WORDS) + r")(?![a-z0-9])")
+DECOR_RE = re.compile(r"[\(\[\{][^\)\]\}]*[\)\]\}]")
+
+
+def _has_bad(raw: str, requested: str, extra_re: re.Pattern | None = None) -> str | None:
+    """Renvoie le mot interdit trouvé dans le titre, sauf s'il fait partie du titre demandé."""
+    low = (raw or "").lower()
+    req = norm(requested)
+    for rx in [r for r in (_BAD_RE, extra_re) if r is not None]:
+        for m in rx.finditer(low):
+            w = m.group(1)
+            if not re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", req):
+                return w
+    return None
+
+
+def clean_title(raw: str) -> str:
+    """Retire les mentions entre parenthèses/crochets : (Official Video), [HD], (Clip officiel)…"""
+    return norm(DECOR_RE.sub(" ", raw or ""))
+
+
+def words_in(needle_norm: str, hay_norm: str) -> bool:
+    words = [w for w in needle_norm.split() if len(w) > 1]
+    return bool(words) and all(re.search(r"(?<![a-z0-9])" + re.escape(w), hay_norm) for w in words)
+
+
+def _str_list(v) -> str:
+    if isinstance(v, list):
+        return " ".join(str(x) for x in v if x)
+    return str(v or "")
+
+
+def score_candidate(c: dict, title: str, artist: str, expected: float | None) -> float | None:
+    """Note un candidat YouTube (0-200). Renvoie None s'il ne convient pas."""
+    raw = c.get("title") or ""
+    requested = f"{artist} {title}"
+    bad = _has_bad(raw, requested)
+    if bad:
+        log(f"  rejeté (mot interdit « {bad} ») : {raw[:80]}")
+        return None
+
+    channel = c.get("channel") or c.get("uploader") or ""
+    artist_meta = _str_list(c.get("artist")) or _str_list(c.get("artists")) or _str_list(c.get("creator"))
+    track_meta = c.get("track") or ""
+    album_meta = c.get("album") or ""
+    dur = c.get("duration")
+    if dur is not None:
+        try:
+            dur = float(dur)
+        except (TypeError, ValueError):
+            dur = None
+
+    nt = norm(title)
+    at = norm(artist)
+    ct = clean_title(raw)
+    hay_title = norm(f"{raw} {track_meta}")
+    hay_artist = norm(f"{channel} {artist_meta}")
+
+    score = 0.0
+    # --- Titre ---
+    title_ok = False
+    if track_meta and nt and norm(track_meta) == nt:
+        score += 48
+        title_ok = True
+    elif nt and ct == nt:
+        score += 42
+        title_ok = True
+    elif nt and nt in ct:
+        score += 32
+        title_ok = True
+    elif nt and len(ct) >= 4 and ct in nt:
+        score += 30
+        title_ok = True
+    elif nt and words_in(nt, hay_title):
+        score += 20
+        title_ok = True
+    if not title_ok:
+        log(f"  rejeté (titre différent) : {raw[:80]}")
+        return None
+
+    # --- Artiste ---
+    artist_ok = False
+    if at:
+        if artist_meta and norm(artist_meta) == at:
+            score += 32
+            artist_ok = True
+        elif at and re.search(r"(?<![a-z0-9])" + re.escape(at) + r"(?![a-z0-9])", hay_artist):
+            score += 25
+            artist_ok = True
+        elif words_in(at, hay_artist):
+            score += 20
+            artist_ok = True
+        elif at in hay_title or words_in(at, norm(raw)):
+            score += 10
+            artist_ok = True
+        elif artist_meta and (at in norm(artist_meta) or norm(artist_meta) in at):
+            score += 15
+            artist_ok = True
+    if at and not artist_ok:
+        log(f"  rejeté (artiste différent) : {raw[:80]} — {channel[:40]}")
+        return None
+
+    # --- Durée ---
+    # La version officielle du catalogue YouTube Music (artiste + album + titre
+    # exacts, chaîne « Artiste - Topic ») reste acceptée même si la durée LRCLIB
+    # diffère (LRCLIB mélange parfois des versions live) : les paroles seront
+    # recalées sur la durée réelle de l'audio. Pour les autres candidats, la
+    # durée doit coller de près, sinon on refuse.
+    ch_norm = norm(channel)
+    official_music = bool(c.get("from_music")) and (
+        ch_norm.endswith(" topic")
+        or (at and artist_meta and norm(artist_meta) == at)
+    )
+    if expected:
+        if dur is None:
+            return None
+        d = abs(dur - float(expected))
+        if d <= 2.5:
+            score += 48
+        elif d <= 5:
+            score += 40
+        elif d <= 8:
+            score += 28
+        elif d <= 12:
+            score += 10
+        elif d <= 18:
+            score -= 10
+        elif official_music and d <= 75:
+            score -= 4
+        else:
+            log(f"  rejeté (durée {dur:.0f}s au lieu de {expected:.0f}s) : {raw[:80]}")
+            return None
+    elif dur is not None:
+        if dur < 75 or dur > 480:
+            return None
+        score += 6
+
+    # --- Indices de version officielle ---
+    if ch_norm.endswith(" topic"):
+        score += 38
+    if "vevo" in ch_norm:
+        score += 12
+    if c.get("channel_is_verified"):
+        score += 8
+    if at and re.search(r"(?<![a-z0-9])" + re.escape(at) + r"(?![a-z0-9])", ch_norm):
+        score += 14
+    if c.get("from_music"):
+        score += 32
+    if album_meta:
+        score += 8
+    if track_meta and nt and norm(track_meta) == nt:
+        score += 6
+    low_raw = raw.lower()
+    if "lyrics" in low_raw or "paroles" in low_raw or "parole" in low_raw:
+        score -= 18
+    third_party = not c.get("from_music") and not ch_norm.endswith(" topic") and not (
+        at and re.search(r"(?<![a-z0-9])" + re.escape(at) + r"(?![a-z0-9])", ch_norm)
+    )
+    if third_party and not c.get("channel_is_verified"):
+        score -= 12
+    views = c.get("view_count")
+    if isinstance(views, (int, float)) and views > 0:
+        score += min(10.0, math.log10(views) * 1.0)
+    return score
+
+
+def _yt_dlp_json(args: list[str], timeout: int = 120):
+    """Lance yt-dlp en JSON sans polluer le journal avec le JSON brut."""
+    try:
+        p = subprocess.run(yt_dlp_cmd(*args), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        log("yt-dlp : délai dépassé")
+        return None
+    if p.returncode != 0 or not p.stdout.strip():
+        if p.stderr.strip():
+            log("yt-dlp info :", p.stderr.strip().splitlines()[-1][:200])
+        return None
+    try:
+        return json.loads(p.stdout[p.stdout.index("{"):])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def yt_flat_search(query: str, cookies: str | None) -> list[dict]:
+    args = ["--flat-playlist", "--no-warnings", "-J", "--js-runtimes", "node"]
+    if cookies:
+        args += ["--cookies", cookies]
+    args.append(query)
+    data = _yt_dlp_json(args, timeout=90)
+    return [e for e in ((data or {}).get("entries") or []) if e]
+
+
+def yt_video_meta(video_id: str, cookies: str | None) -> dict | None:
+    args = ["--no-playlist", "--no-warnings", "--skip-download", "-J", "--js-runtimes", "node"]
+    if cookies:
+        args += ["--cookies", cookies]
+    args.append(f"https://music.youtube.com/watch?v={video_id}")
+    data = _yt_dlp_json(args, timeout=90)
+    if not data or data.get("_type") not in (None, "video"):
+        return None
+    return data
+
+
+def select_youtube(title: str, artist: str, expected: float | None, cookies: str | None) -> dict | None:
+    """Choisit la meilleure version studio sur YouTube Music / YouTube.
+
+    1. Recherche YouTube Music (catalogue officiel) : les premiers titres sont
+       enrichis (artiste, album, durée) puis notés.
+    2. Recherche YouTube classique (titres, chaînes, durées) en complément.
+    """
+    text = " ".join(x for x in (artist, title) if x).strip()
+    if not text:
+        return None
+    cands: list[tuple[float, dict]] = []
+
+    # 1) YouTube Music
+    try:
+        entries = yt_flat_search(f"https://music.youtube.com/search?q={urllib.parse.quote(text)}", cookies)
+    except Exception as e:  # noqa: BLE001
+        log("Recherche YouTube Music échouée:", str(e)[:120])
+        entries = []
+    songs = [e for e in entries if e.get("ie_key") == "Youtube" and e.get("id")]
+    log(f"YouTube Music : {len(songs)} chanson(s) trouvée(s) pour « {text} »")
+    fetched = 0
+    for rank, e in enumerate(songs):
+        if fetched >= 5:
+            break
+        raw_title = e.get("title") or ""
+        # On évite de perdre du temps sur les versions manifestement hors sujet.
+        if _has_bad(raw_title, f"{artist} {title}"):
+            log(f"  YouTube Music ignoré : {raw_title[:80]}")
+            continue
+        meta = yt_video_meta(e["id"], cookies) if cookies else None
+        fetched += 1
+        cand = {
+            "id": e["id"],
+            "title": raw_title,
+            "duration": None,
+            "channel": "",
+            "from_music": True,
+            "url": f"https://www.youtube.com/watch?v={e['id']}",
+            "rank": rank,
+        }
+        if meta:
+            cand.update({
+                "title": meta.get("title") or raw_title,
+                "duration": meta.get("duration"),
+                "channel": meta.get("channel") or meta.get("uploader") or "",
+                "uploader": meta.get("uploader") or "",
+                "artist": meta.get("artist") or meta.get("artists") or meta.get("creator") or "",
+                "track": meta.get("track") or "",
+                "album": meta.get("album") or "",
+                "channel_is_verified": meta.get("channel_is_verified"),
+                "view_count": meta.get("view_count"),
+            })
+        else:
+            # Pas de métadonnées (pas de cookies ou échec) : titre seul, on ne pourra pas noter la durée.
+            cand["duration"] = None
+        sc = score_candidate(cand, title, artist, expected)
+        if sc is not None:
+            sc += max(0.0, 12.0 - 2.0 * rank)
+            cands.append((sc, cand))
+
+    # 2) Recherche YouTube classique (sans téléchargement)
+    try:
+        yt_entries = yt_flat_search(f"ytsearch15:{text}", cookies)
+    except Exception as e:  # noqa: BLE001
+        log("Recherche YouTube échouée:", str(e)[:120])
+        yt_entries = []
+    for rank, e in enumerate(yt_entries):
+        if not e.get("id"):
+            continue
+        cand = {
+            "id": e["id"],
+            "title": e.get("title") or "",
+            "duration": e.get("duration"),
+            "channel": e.get("channel") or e.get("uploader") or "",
+            "uploader": e.get("uploader") or "",
+            "channel_is_verified": e.get("channel_is_verified"),
+            "view_count": e.get("view_count"),
+            "from_music": False,
+            "url": f"https://www.youtube.com/watch?v={e['id']}",
+            "rank": rank,
+        }
+        sc = score_candidate(cand, title, artist, expected)
+        if sc is not None:
+            sc += max(0.0, 10.0 - 1.5 * rank)
+            cands.append((sc, cand))
+
+    if not cands:
+        log("Aucun candidat YouTube ne correspond (titre, artiste, durée).")
+        return None
+    cands.sort(key=lambda x: -x[0])
+    for sc, c in cands[:5]:
+        log(f"  candidat YouTube {sc:.0f} pts | {c.get('duration')}s | {c.get('channel')} | {c.get('title')[:70]} | {c['url']}")
+    best = cands[0][1]
+    if cands[0][0] < 55:
+        log("Meilleur candidat YouTube trop faible, ignoré.")
+        return None
+    return best
+
+
+# ----------------------------------------------------------------------------
 # Téléchargement audio
 # ----------------------------------------------------------------------------
 def yt_dlp_cmd(*args):
@@ -229,13 +547,12 @@ def cleanup_source():
             pass
 
 
-def try_yt_dlp(query: str, extra_args, cookies: str | None, timeout=300) -> bool:
+def try_yt_dlp(query: str, cookies: str | None, timeout=600) -> bool:
     cleanup_source()
     args = [
         "--no-playlist", "--no-warnings", "--js-runtimes", "node",
         "-f", "bestaudio/best", "-x", "--audio-format", "wav", "--audio-quality", "0",
         "--write-info-json", "-o", str(WORK / "source.%(ext)s"),
-        *extra_args,
     ]
     if cookies:
         args += ["--cookies", cookies]
@@ -252,136 +569,140 @@ def try_yt_dlp(query: str, extra_args, cookies: str | None, timeout=300) -> bool
     return ok
 
 
-def try_invidious(query: str, is_url: bool, timeout=25) -> bool:
-    """Télécharge l'audio (m4a itag 140) via une instance Invidious publique."""
-    video_id = None
-    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/embed/)([A-Za-z0-9_-]{11})", query)
-    if m:
-        video_id = m.group(1)
-    for inst in INVIDIOUS_INSTANCES:
-        try:
-            if not video_id:
-                data = http_json(f"{inst}/api/v1/search?q={urllib.parse.quote(query)}&type=video", timeout=12)
-                for v in data or []:
-                    vid = v.get("videoId")
-                    ln = int(v.get("lengthSeconds") or 0)
-                    if vid and 45 <= ln <= 720:
-                        video_id = vid
-                        break
-                if not video_id:
-                    continue
-            url = f"{inst}/latest_version?id={video_id}&itag=140"
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
-            cleanup_source()
-            with urllib.request.urlopen(req, timeout=timeout) as r, open(WORK / "source.m4a", "wb") as f:
-                ctype = r.headers.get("Content-Type", "")
-                shutil.copyfileobj(r, f)
-            size = (WORK / "source.m4a").stat().st_size
-            if size < 300_000 or "text" in ctype or "json" in ctype:
-                log("Invidious : réponse invalide", inst, ctype, size)
-                continue
-            run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(WORK / "source.m4a"), str(WORK / "source.wav")], timeout=180)
-            if (WORK / "source.wav").exists():
-                log("Audio récupéré via Invidious :", inst)
-                return True
-        except Exception as e:  # noqa: BLE001
-            log("Invidious échec:", inst, str(e)[:120])
-    return False
+def sc_clean(raw: str) -> str:
+    """Titre SoundCloud nettoyé (retire le nom d'artiste en préfixe, les mentions entre parenthèses)."""
+    s = clean_title(raw)
+    return s
 
 
-BAD_WORDS = ("remix", "live", "cover", "karaoke", "karaok", "instrumental", "slowed", "sped", "nightcore", "reverb", "bootleg", "mashup", "extended", "mix ")
-
-
-def try_soundcloud(title: str, artist: str, expected: float | None, timeout=240) -> bool:
+def try_soundcloud_strict(title: str, artist: str, expected: float | None, timeout=300) -> bool:
+    """Repli SoundCloud très filtré : jamais de remix, live, reprise, ralenti ni durée douteuse."""
     text = f"{artist} {title}".strip()
-    if not text:
+    if not text or not title or not artist:
         return False
     try:
-        p = run(yt_dlp_cmd("--flat-playlist", "-J", f"scsearch20:{text}"), timeout=90, check=False)
-        if p.returncode != 0:
-            return False
-        data = json.loads(p.stdout)
+        entries = yt_flat_search(f"scsearch25:{text}", None)
     except Exception as e:  # noqa: BLE001
-        log("SoundCloud recherche échec:", str(e)[:150])
+        log("SoundCloud recherche échouée:", str(e)[:150])
         return False
-    entries = [e for e in (data.get("entries") or []) if e]
-    nt, na, nfull = norm(title), norm(artist), norm(text)
+    nt, na = norm(title), norm(artist)
     scored = []
     for e in entries:
-        dur = e.get("duration") or 0
-        if dur < 70 or dur > 900:
-            continue  # aperçus de 30 s et mixes interminables
-        et = norm(e.get("title") or "")
-        score = 0.0
-        if nt and nt in et:
-            score += 40
-        elif nt and all(w in et for w in nt.split() if len(w) > 2):
-            score += 25
-        if na and na in et:
-            score += 25
-        if nfull and all(w in et for w in nfull.split() if len(w) > 3):
-            score += 10
+        raw = e.get("title") or ""
+        uploader = e.get("uploader") or e.get("channel") or ""
+        dur = e.get("duration")
+        if not dur or dur < 60 or dur > 900:
+            continue
+        bad = _has_bad(raw, text, _SC_BAD_RE) or _has_bad(f"{raw} {uploader}", text, _SC_BAD_RE)
+        if bad:
+            log(f"  SoundCloud rejeté (mot interdit « {bad} ») : {raw[:70]}")
+            continue
+        ct = sc_clean(raw)
+        hay = norm(f"{raw} {uploader}")
+        title_ok = bool(nt) and (ct == nt or re.search(r"(?<![a-z0-9])" + re.escape(nt) + r"(?![a-z0-9])", ct) is not None or words_in(nt, ct))
+        artist_ok = bool(na) and (re.search(r"(?<![a-z0-9])" + re.escape(na) + r"(?![a-z0-9])", hay) is not None or words_in(na, hay))
+        if not (title_ok and artist_ok):
+            log(f"  SoundCloud rejeté (titre/artiste) : {raw[:60]} — {uploader[:30]}")
+            continue
+        # Durée : obligatoire et stricte pour ne jamais publier une autre version.
         if expected:
             d = abs(float(dur) - float(expected))
-            if d <= 4:
-                score += 40
-            elif d <= 12:
-                score += 20
-            score -= min(d, 60) * 0.8
+            if d > 3.0:
+                log(f"  SoundCloud rejeté (durée {dur:.0f}s au lieu de {expected:.0f}s) : {raw[:60]}")
+                continue
+            dur_score = 50 - d * 8
         else:
-            if 120 <= dur <= 360:
-                score += 5
-        raw_title = (e.get("title") or "").lower()
-        if any(b in raw_title for b in BAD_WORDS) and not any(b in text.lower() for b in BAD_WORDS):
-            score -= 35
-        if (e.get("uploader") or "").lower().endswith(" - topic"):
-            score += 8
+            if not (90 <= dur <= 420):
+                continue
+            dur_score = 15
+        score = 30 + dur_score
+        if re.search(r"(?<![a-z0-9])" + re.escape(na) + r"(?![a-z0-9])", norm(uploader)):
+            score += 20
+        if norm(uploader).endswith(" topic"):
+            score += 25
+        if dur < 100 and expected and expected > 150:
+            continue
         scored.append((score, e))
     scored.sort(key=lambda x: -x[0])
-    for score, e in scored[:3]:
+    if not scored or scored[0][0] < 75:
+        log("SoundCloud : aucun résultat ne correspond vraiment (titre, artiste, durée exacte).")
+        return False
+    for score, e in scored[:2]:
         url = e.get("url") or e.get("webpage_url")
         if not url:
             continue
         log(f"SoundCloud candidat (score {score:.0f}, {e.get('duration')}s) : {e.get('title')} — {url}")
-        if try_yt_dlp(url, [], None, timeout=timeout):
-            log("Audio récupéré via SoundCloud :", url)
+        if try_yt_dlp(url, None, timeout=timeout):
+            log("Audio récupéré via SoundCloud (repli strict) :", url)
             return True
     return False
 
 
-def download_audio(title: str, artist: str, query: str, expected: float | None) -> None:
+def is_youtube_url(url: str) -> bool:
+    return bool(re.search(r"(?:youtube\.com|youtu\.be)/", url or "", re.I))
+
+
+def download_audio(title: str, artist: str, query: str, expected: float | None) -> str:
+    """Télécharge l'audio et renvoie le libellé de la source utilisée."""
     WORK.mkdir(exist_ok=True)
     cookies = os.environ.get("YT_COOKIES_PATH") or ("cookies.txt" if Path("cookies.txt").exists() else None)
+    cookies_ok = bool(cookies and Path(cookies).exists() and Path(cookies).stat().st_size > 50)
+    if os.environ.get("YT_COOKIES_PATH") and not cookies_ok:
+        raise RuntimeError(
+            "Le secret YT_COOKIES est renseigné mais le fichier cookies.txt est vide ou introuvable. "
+            "Remplace le secret YT_COOKIES par un cookies.txt exporté depuis ton navigateur."
+        )
+    source_mode = (os.environ.get("SOURCE_MODE") or "auto").strip().lower()
     is_url = query.startswith("http://") or query.startswith("https://")
     search_text = " ".join(x for x in (artist, title) if x).strip() or query
-    yt_query = query if is_url else f"ytsearch1:{search_text}"
-    log(f"Recherche audio : {yt_query} (durée attendue : {expected})")
+    log(f"Source audio : cookies YouTube={'oui' if cookies_ok else 'non'}, mode={source_mode}, durée attendue={expected}")
 
-    # 1. YouTube avec cookies (si le secret YT_COOKIES est configuré)
-    if cookies:
-        if try_yt_dlp(yt_query, [], cookies):
-            return
-    # 2. YouTube direct (plusieurs stratégies de client)
-    yt_attempts = [[]]
-    if not is_url:
-        for client in ("web_safari", "tv", "android_vr", "ios", "mweb"):
-            yt_attempts.append(["--extractor-args", f"youtube:player_client={client}"])
-    for extra in yt_attempts:
-        if try_yt_dlp(yt_query, extra, None):
-            return
-    # 3. URL directe non-YouTube (SoundCloud, Bandcamp, Dailymotion, fichier…)
-    if is_url:
-        if try_yt_dlp(query, [], None):
-            return
-    # 4. Instances Invidious
-    if try_invidious(query if is_url else search_text, is_url):
-        return
-    # 5. SoundCloud
-    if try_soundcloud(title, artist, expected):
-        return
+    # 1) URL fournie qui n'est pas YouTube (SoundCloud, Bandcamp, Dailymotion…)
+    if is_url and not is_youtube_url(query):
+        if try_yt_dlp(query, cookies if cookies_ok else None):
+            return "URL fournie"
+        if cookies_ok or source_mode == "youtube":
+            raise RuntimeError(
+                "L'URL fournie n'a pas pu être téléchargée (lien invalide, privé ou supprimé)."
+            )
+
+    # 2) YouTube Music / YouTube (source principale)
+    chosen = None
+    if title or artist:
+        chosen = select_youtube(title, artist, expected, cookies if cookies_ok else None)
+    elif is_url:
+        chosen = {"url": query, "from_music": False, "title": query, "duration": None, "channel": "", "id": ""}
+    if chosen:
+        label = "YouTube Music" if chosen.get("from_music") else "YouTube"
+        log(f"Téléchargement {label} : {chosen.get('title', '')[:80]} ({chosen.get('duration')}s) {chosen['url']}")
+        if try_yt_dlp(chosen["url"], cookies if cookies_ok else None):
+            return label
+        log(f"Échec du téléchargement {label} pour le candidat retenu.")
+    if is_url and chosen is None:
+        if try_yt_dlp(query, cookies if cookies_ok else None):
+            return "YouTube"
+
+    # 3) Cookies fournis : YouTube est la seule source, aucun repli silencieux.
+    if cookies_ok:
+        raise RuntimeError(
+            "YouTube n'a pas pu fournir cette chanson même avec le secret YT_COOKIES "
+            "(cookies expirés ou invalides, ou vidéo indisponible). "
+            "Exporte de nouveau cookies.txt depuis ton navigateur et remplace le secret YT_COOKIES, puis réessaie."
+        )
+    if source_mode == "youtube":
+        raise RuntimeError(
+            "Aucune source YouTube valable trouvée pour cette chanson. "
+            "Vérifie le titre et l'artiste, ou ajoute le secret YT_COOKIES (cookies.txt) puis relance."
+        )
+
+    # 4) Repli SoundCloud strict (uniquement sans cookies)
+    log("YouTube indisponible sans cookies : tentative de repli SoundCloud (filtrage strict).")
+    if try_soundcloud_strict(title, artist, expected):
+        return "SoundCloud (repli strict)"
     raise RuntimeError(
-        "Aucune source audio n'a fonctionné. YouTube demande une connexion (cookies) depuis les serveurs GitHub. "
-        "Ajoutez le secret YT_COOKIES ou réessayez plus tard."
+        "YouTube demande une connexion depuis les serveurs GitHub (pas de secret YT_COOKIES), "
+        "et aucune version SoundCloud ne correspond exactement (titre, artiste et durée). "
+        "Ajoute le secret YT_COOKIES avec un cookies.txt exporté depuis ton navigateur, puis relance."
     )
 
 
@@ -424,7 +745,7 @@ def main():
     artist = os.environ.get("ARTIST", "").strip()
     query = os.environ.get("QUERY", "").strip() or " ".join(x for x in (artist, title) if x)
 
-    LABEL = "\\\\"
+    LABEL = "\\\\\\\\"
 
     # Durée attendue d'après LRCLIB (pour choisir la bonne source)
     cands = []
@@ -440,7 +761,7 @@ def main():
         # URL fournie sans titre : on récupère les métadonnées via yt-dlp, puis LRCLIB
         try:
             p = run(yt_dlp_cmd("--no-playlist", "--skip-download", "--print", "%(title)s" + LABEL + "%(uploader)s", query), timeout=90, check=False)
-            parts = p.stdout.strip().splitlines()[-1].split("\\\\") if p.stdout.strip() else []
+            parts = p.stdout.strip().splitlines()[-1].split("\\\\\\\\") if p.stdout.strip() else []
             if len(parts) == 2 and p.returncode == 0:
                 raw_title, uploader = parts
                 if " - " in raw_title:
@@ -451,7 +772,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             log("Métadonnées indisponibles:", e)
 
-    download_audio(title, artist, query, expected)
+    source_label = download_audio(title, artist, query, expected)
     info = {}
     info_file = WORK / "source.info.json"
     if info_file.exists():
@@ -459,10 +780,13 @@ def main():
             info = json.loads(info_file.read_text())
         except Exception:  # noqa: BLE001
             info = {}
+    # Titre / artiste demandés conservés ; sinon repris des métadonnées de la vidéo.
     if not title:
         title = (info.get("title") or "Sans titre").strip()
     if not artist:
         artist = (info.get("artist") or info.get("uploader") or info.get("channel") or "Artiste inconnu").strip()
+        if isinstance(artist, list):
+            artist = ", ".join(artist)
 
     duration = probe_duration(WORK / "source.wav")
     lyrics = choose_lyrics(cands, duration)
@@ -480,7 +804,9 @@ def main():
         "lyricsFile": f"{song_id}.json",
         "hasLyrics": bool(lyrics["hasLyrics"]),
         "hasWordSync": bool(lyrics["hasWordSync"]),
-        "source": info.get("extractor_key") or info.get("extractor") or "auto",
+        "source": source_label,
+        "sourceTitle": (info.get("title") or "").strip(),
+        "sourceChannel": (info.get("channel") or info.get("uploader") or "").strip(),
         "sourceUrl": info.get("webpage_url") or query,
         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sizeBytes": mp3.stat().st_size,

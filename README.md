@@ -48,7 +48,7 @@ Les autres personnes de la famille font pareil avec leur téléphone (même code
 
 On ne lit pas YouTube en direct (les pubs s'incrusteraient). Chaque chanson est fabriquée **une seule fois** par GitHub Actions (gratuit) :
 
-1. **Source audio** : YouTube (si le secret `YT_COOKIES` est renseigné, voir plus bas), sinon URL fournie, sinon instances Invidious publiques, sinon **recherche SoundCloud** (choisie selon le titre, l'artiste et la durée attendue).
+1. **Source audio : YouTube Music / YouTube en priorité.** Avec le secret `YT_COOKIES` (cookies d'un navigateur connecté à YouTube, voir § 3), la recherche interroge le catalogue **YouTube Music**, récupère pour chaque candidat l'artiste, l'album, le titre et la durée, puis choisit la **version studio officielle** : chaîne « Artiste - Topic » ou chaîne officielle de l'artiste, titre et artiste exacts, durée cohérente avec les paroles. Les remix, lives, reprises (covers), karaokés, instrumentaux, versions ralenties/accélérées, nightcore, 8D, réactions et vidéos « paroles » de tiers sont écartés. **Dès que `YT_COOKIES` est renseigné, YouTube est la seule source** : aucun repli SoundCloud silencieux ; si YouTube refuse, la demande passe en erreur avec un message clair (cookies expirés ou vidéo introuvable). Sans cookies, YouTube est tenté puis, s'il est bloqué, un **repli SoundCloud très strict** est possible : titre et artiste exacts, durée à ±3 secondes de la durée attendue, aucun mot interdit (remix, live, cover, sped up, nightcore, karaoké, instrumental, paroles…). Si rien ne correspond exactement, la demande échoue avec un message qui demande d'ajouter `YT_COOKIES`. Une URL SoundCloud/YouTube fournie à la main est aussi acceptée.
 2. **Séparation voix / instrumental** avec **Demucs** (modèle `htdemucs`) : on garde l'instrumental.
 3. **Paroles synchronisées** depuis **LRCLIB** (gratuit, sans compte). Si LRCLIB fournit le mot-à-mot, on l'utilise tel quel ; sinon les mots sont estimés à partir des horaires de chaque ligne ; sinon les paroles texte simple ; sinon rien.
 4. **Publication** : le MP3 est stocké dans la release GitHub `library`, les paroles dans `library/lyrics/`, et la chanson est ajoutée à `library/index.json`. L'application n'a pas besoin d'être reconstruite pour voir la nouvelle chanson.
@@ -89,11 +89,26 @@ La chanson apparaît dans l'application dès que la publication est finie (≈ 2
 ### Importer la sélection de départ
 Onglet **Actions** → **Importer la sélection de départ** → **Run workflow** : `start` (index de départ, 0 pour commencer) et `count` (nombre de chansons, 6 par défaut). La liste des 24 classiques (français et internationaux) est dans `scripts/seed_songs.json`. Les chansons déjà présentes sont ignorées ; les échecs sont listés dans le journal du run.
 
-### Meilleure source : YouTube (facultatif)
-Depuis un serveur GitHub, YouTube demande une preuve de connexion (« Sign in to confirm you're not a bot »). Sans cookie, l'application bascule sur SoundCloud (souvent très bien, parfois une cover ou une version live). Pour privilégier YouTube :
-1. Exporte les cookies YouTube de ton navigateur avec une extension de type « Get cookies.txt LOCALLY » (format Netscape `cookies.txt`).
-2. Dans le dépôt : **Settings → Secrets and variables → Actions → New repository secret** → nom `YT_COOKIES`, valeur = contenu du fichier.
-3. Les préparations suivantes essaient YouTube en premier (qualité généralement supérieure). Secret facultatif : si YouTube bloque quand même, le repli SoundCloud fonctionne comme avant. Les cookies expirent au bout de quelques semaines/mois.
+### YouTube Music : le secret `YT_COOKIES` (recommandé, une seule étape pour toi)
+Depuis les serveurs GitHub, YouTube répond « Sign in to confirm you're not a bot » à toutes les méthodes publiques (yt-dlp à jour, tous les clients de lecture, jeton PO, instances Invidious/Piped : testé, rien ne passe sans cookies). Pour avoir les **vraies versions studio de YouTube Music**, il faut donc donner à GitHub les cookies de ton navigateur. C'est gratuit et ça se fait en 3 minutes depuis ton PC Windows, sans terminal :
+
+1. Sur ton PC Windows, dans Chrome, Edge ou Firefox, installe l'extension **« Get cookies.txt LOCALLY »** (magasin d'extensions du navigateur).
+2. Ouvre `https://www.youtube.com` et connecte-toi à ton compte Google (un compte secondaire suffit).
+3. Clique sur l'icône de l'extension → **Export** (format Netscape) → le fichier `cookies.txt` est téléchargé.
+4. Dans GitHub, ouvre le dépôt `Fifoudu388/karaoke-maison` → **Settings → Secrets and variables → Actions → New repository secret**.
+   - **Name** : `YT_COOKIES`
+   - **Secret** : ouvre `cookies.txt` avec le Bloc-notes, copie **tout** le contenu, colle-le ici → **Add secret**.
+
+Ensuite, chaque chanson demandée (depuis le téléphone avec le jeton, ou via **Actions → Ajouter une chanson**) est prise sur **YouTube Music** en version officielle. Si les cookies sont expirés, la demande passe en erreur avec un message qui le dit : il suffit de refaire les étapes 2 à 4. Ne partage jamais ce secret ni le fichier `cookies.txt` (c'est l'accès à ton compte YouTube) ; tu peux supprimer le secret à tout moment depuis la même page.
+
+Tant qu'aucun secret `YT_COOKIES` n'est configuré, l'application tente quand même YouTube, puis se rabat sur un repli SoundCloud **très filtré** (titre, artiste et durée exacts, zéro mot interdit). Si aucune version ne correspond, la chanson n'est pas publiée : le message demande d'ajouter `YT_COOKIES`. C'est volontaire : mieux vaut aucune chanson qu'un remix.
+
+### Refaire les 24 chansons existantes depuis YouTube Music
+Une fois le secret `YT_COOKIES` en place :
+1. Onglet **Actions** du dépôt → **Reconstruire depuis YouTube Music** → **Run workflow**.
+2. Laisse `start` à `0` et `count` à `0` pour refaire les 24 chansons d'un coup (environ 30 à 45 minutes), ou découpe en lots : `start` `0` `count` `6`, puis `6`, `12`, `18` (chaque lot prend 8 à 12 minutes). Tu peux aussi viser des titres précis avec le champ `ids` (ex. `toto-africa,indochine-laventurier`).
+3. Chaque chanson reconstruite remplace l'ancien MP3 (même identifiant, mêmes paroles si elles collent à la nouvelle durée), est reprise dans `library/index.json` (champ `source` = `YouTube Music`, avec le titre et la chaîne d'origine), et son état est écrit dans `library/status/<id>.json`. Un échec n'arrête pas le lot : il est listé à la fin et marqué `error`.
+4. La bibliothèque se met à jour toute seule côté application : recharge simplement la page du téléphone. « Africa » devient alors la version studio de Toto (≈ 4 min 55) au lieu du remix SoundCloud.
 
 ---
 
@@ -102,14 +117,17 @@ Depuis un serveur GitHub, YouTube demande une preuve de connexion (« Sign in to
 - **TV Samsung** : ouverture de `https://fifoudu388.github.io/karaoke-maison/#/tv` dans le navigateur de la TV, autorisation du son après **Démarrer**, plein écran, fluidité des animations et synchronisation des paroles avec le son. Les navigateurs de TV sont plus lents qu'un ordinateur : si ça saccade, la qualité audio reste la même, seules les animations ralentissent.
 - **iPhone** : ouvrir l'adresse dans Safari, la mettre sur l'écran d'accueil (icône karaoké), rejoindre avec le code / QR et vérifier que la TV réagit bien en direct.
 - **Synchronisation réelle** : téléphone en 4G/5G ou Wi-Fi et TV sur le Wi-Fi de la maison (les deux passent par Internet, pas besoin d'être sur le même réseau… mais le Wi-Fi de la TV doit avoir Internet).
-- **Lecture audio et mot-à-mot** : la bibliothèque contient déjà 24 classiques prêts à chanter (17 en mot-à-mot exact, 7 en paroles ligne par ligne avec mot-à-mot estimé). Lance une chanson depuis le téléphone et vérifie sur la TV que le son sort, que les paroles défilent en rythme et que le chanteur s'affiche.
+- **Reconstruction depuis YouTube Music (l'étape importante)** : ajoute d'abord le secret `YT_COOKIES` (§ 3), puis lance **Actions → Reconstruire depuis YouTube Music**. Les 24 chansons existantes (dont « Africa », qui était un remix SoundCloud) sont remplacées par les versions studio officielles de YouTube Music, avec les mêmes identifiants. Vérifie ensuite sur le téléphone que « Africa » dure bien ≈ 4 min 55, puis contrôle 3 ou 4 autres titres (le champ `source` de `library/index.json` indique `YouTube Music`).
+- **Lecture audio et mot-à-mot** : la bibliothèque contient 24 classiques prêts à chanter (17 en mot-à-mot exact, 7 en paroles ligne par ligne avec mot-à-mot estimé). Lance une chanson depuis le téléphone et vérifie sur la TV que le son sort, que les paroles défilent en rythme et que le chanteur s'affiche.
+- **Ajout d'une nouvelle chanson** : demande par exemple « Goldman – Quand la musique est bonne » depuis le téléphone avec le jeton GitHub (voir § 3) et vérifie qu'elle se prépare puis se lance toute seule (2 à 8 minutes). Le journal (onglet Actions) doit indiquer la version retenue (chaîne « Artiste - Topic », durée).
 - **Ajout d'une nouvelle chanson** : demande par exemple « Goldman – Quand la musique est bonne » depuis le téléphone avec le jeton GitHub (voir § 3) et vérifie qu'elle se prépare puis se lance toute seule (2 à 6 minutes).
 - **Veille** : le navigateur de la TV peut se mettre en veille ; garde la page ouverte pendant la soirée.
 
 ## 5. Limites connues
 
 - **Séparation de la voix imparfaite** : Demucs retire bien la voix sur la plupart des titres, mais il peut rester des chœurs ou une voix résiduelle, et certains morceaux très compressés (live, reprises) sonnent moins bien. Ce n'est pas un vrai instrumental studio : c'est gratuit.
-- **Source audio variable** : sans `YT_COOKIES`, les chansons viennent souvent de SoundCloud (qualité variable, parfois une reprise ou une version live si la recherche ne trouve pas l'original). Les échecs sont signalés dans l'historique de la demande.
+- **Source audio** : YouTube Music / YouTube est la source principale, mais elle exige le secret `YT_COOKIES` depuis les serveurs GitHub (YouTube bloque les adresses des serveurs : testé avec yt-dlp à jour, tous les clients de lecture, le jeton PO et les instances Invidious/Piped publiques, aucun ne passe sans cookies). Les cookies expirent au bout de quelques semaines ou mois : il faut alors les réexporter et remplacer le secret. Sans cookies, le repli SoundCloud est volontairement très strict (titre, artiste et durée exacts, zéro mot interdit) : il trouve moins de chansons, mais ne publie jamais un remix ou une reprise. Les échecs sont expliqués dans l'état de la demande et le bouton **Réessayer** est disponible.
+- **Anciennes chansons** : les 24 chansons importées avant le passage à YouTube Music restent celles d'origine (SoundCloud) tant que le workflow **Reconstruire depuis YouTube Music** n'a pas tourné avec des cookies valides.
 - **Paroles** : issues de LRCLIB, parfois absentes, incomplètes, mal calées ou approximatives. Le mot-à-mot est exact quand LRCLIB le fournit, sinon il est **estimé** à partir des horaires de ligne (répartition proportionnelle à la longueur des mots) : c'est fluide et agréable, mais pas au centième de seconde.
 - **Délai de préparation** : chaque nouvelle chanson prend 2 à 6 minutes (téléchargement + Demucs + envoi). Pas de lecture immédiate d'une chanson inconnue.
 - **Pas de voix guide** : seul l'instrumental est conservé, la TV ne chante pas à ta place.
@@ -123,14 +141,15 @@ Depuis un serveur GitHub, YouTube demande une preuve de connexion (« Sign in to
 - **« TV hors ligne » sur le téléphone** : la TV a mis la page en pause ou perdu Internet. Recharge la page TV (`#/tv`), le code de la soirée est normalement le même.
 - **Pas de son sur la TV** : appuie sur **Démarrer** sur la page TV (le navigateur exige un geste), vérifie le volume de la TV et celui du lecteur du téléphone.
 - **La chanson demandée reste « en attente »** : aucun appareil administrateur n'est ouvert (voir § 3, jeton GitHub), ou il faut lancer **Ajouter une chanson** dans Actions.
-- **La chanson demandée passe en erreur** : ouvre l'onglet **Actions** du dépôt, regarde le run *Ajouter une chanson* en échec (étape « Préparer la chanson » pour la cause exacte : source introuvable, pas de paroles, etc.), puis **Réessayer** depuis le téléphone. Teste parfois avec un autre libellé (`artiste titre` plus précis) ou un lien YouTube/SoundCloud dans le champ requête.
-- **Paroles décalées** : la source LRCLIB a choisi une autre version du morceau ; ce n'est pas réglable depuis l'application.
+- **La chanson demandée passe en erreur** : le message affiché sur le téléphone dit généralement quoi faire. S'il parle de `YT_COOKIES` ou de cookies expirés : refais l'export `cookies.txt` et remplace le secret (§ 3). S'il dit qu'aucune version ne correspond : ouvre l'onglet **Actions** du dépôt et lis le run *Ajouter une chanson* (étape « Préparer la chanson » : les candidats et les raisons de rejet y sont listés), puis **Réessayer** depuis le téléphone, ou donne un lien YouTube précis dans le champ requête.
+- **« Africa » est encore un remix** : le secret `YT_COOKIES` n'était pas encore en place lors de l'import. Lance **Actions → Reconstruire depuis YouTube Music** (voir § 3).
+- **Paroles décalées** : les paroles viennent de LRCLIB et sont recalées sur la durée réelle de l'audio ; si LRCLIB n'a que des versions live, prends un autre titre ou un autre libellé.
 
 ## 7. Pour aller plus loin (développement)
 
 - Application : Vite + React + TypeScript (`src/`), MQTT (`src/lib/mqtt.ts`), écran TV (`src/tv/`), dashboard (`src/dashboard/`).
 - Pipeline : `scripts/build_song.py` (source, paroles, séparation), `scripts/publish_song.py` (release + index), `scripts/status.py` (état).
-- Workflows : `.github/workflows/deploy.yml` (Pages), `add-song.yml` (une chanson), `seed-library.yml` (sélection de départ).
+- Workflows : `.github/workflows/deploy.yml` (Pages), `add-song.yml` (une chanson), `rebuild-library.yml` (refaire la bibliothèque depuis YouTube Music), `seed-library.yml` (sélection de départ).
 - Variables facultatives à la construction (`VITE_BROKERS`, `VITE_LIBRARY_BASE`, `VITE_RELEASE_BASE`) pour utiliser d'autres serveurs MQTT ou un autre stockage.
 
 Bonne soirée ! 🎶
