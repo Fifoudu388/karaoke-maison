@@ -1,0 +1,77 @@
+name: Importer la sélection de départ
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Index de départ dans scripts/seed_songs.json"
+        required: false
+        default: "0"
+        type: string
+      count:
+        description: "Nombre de chansons à traiter"
+        required: false
+        default: "6"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  importer:
+    name: Import de la sélection
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Outils (ffmpeg, yt-dlp, Demucs, PyYAML)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "yt-dlp[default]" "demucs" "pyyaml"
+
+      - name: Cookies YouTube (secret facultatif YT_COOKIES)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s' "$YT_COOKIES" > cookies.txt
+            echo "YT_COOKIES_PATH=cookies.txt" >> "$GITHUB_ENV"
+          fi
+
+      - name: Importer les chansons
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ inputs.start }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, subprocess, sys
+          from pathlib import Path
+          songs = json.loads(Path("scripts/seed_songs.json").read_text(encoding="utf-8"))
+          start, count = int(os.environ["START"]), int(os.environ["COUNT"])
+          done, failed = 0, []
+          for song in songs[start:start + count]:
+              env = dict(os.environ, SONG_ID=song["id"], TITLE=song["title"], ARTIST=song["artist"], QUERY=song["query"], OUT_DIR="out")
+              try:
+                  subprocess.run([sys.executable, "scripts/build_song.py"], env=env, check=True)
+                  subprocess.run([sys.executable, "scripts/publish_song.py"], env=env, check=True)
+                  done += 1
+              except subprocess.CalledProcessError as e:
+                  print(f"ÉCHEC {song['id']}: {e}", flush=True)
+                  failed.append(song["id"])
+              finally:
+                  for d in ("out", "work"):
+                      shutil.rmtree(d, ignore_errors=True)
+          print(f"Terminé : {done} publiée(s), échecs : {failed}", flush=True)
+          if done == 0:
+              sys.exit(1)
+          PY

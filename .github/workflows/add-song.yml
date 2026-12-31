@@ -1,0 +1,94 @@
+name: Ajouter une chanson
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "Identifiant unique de la chanson"
+        required: true
+        type: string
+      title:
+        description: "Titre"
+        required: false
+        type: string
+        default: ""
+      artist:
+        description: "Artiste"
+        required: false
+        type: string
+        default: ""
+      query:
+        description: "Recherche (artiste titre) ou URL"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  preparer:
+    name: Télécharger et séparer la voix
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Outils (ffmpeg, yt-dlp, Demucs, PyYAML)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "yt-dlp[default]" "demucs" "pyyaml"
+
+      - name: Cookies YouTube (secret facultatif YT_COOKIES)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s' "$YT_COOKIES" > cookies.txt
+            echo "YT_COOKIES_PATH=cookies.txt" >> "$GITHUB_ENV"
+            echo "Cookies YouTube fournis."
+          else
+            echo "Pas de cookies YouTube : sources publiques utilisées."
+          fi
+
+      - name: Préparer la chanson
+        env:
+          SONG_ID: ${{ inputs.id }}
+          TITLE: ${{ inputs.title }}
+          ARTIST: ${{ inputs.artist }}
+          QUERY: ${{ inputs.query }}
+          OUT_DIR: out
+        run: python scripts/build_song.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: song-package
+          path: out/
+          retention-days: 3
+
+  publier:
+    name: Publier dans la bibliothèque
+    needs: preparer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: song-package
+          path: out
+
+      - name: Envoyer le MP3 et mettre à jour la bibliothèque
+        env:
+          SONG_ID: ${{ inputs.id }}
+          OUT_DIR: out
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_song.py
