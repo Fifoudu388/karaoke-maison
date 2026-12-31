@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -73,7 +74,14 @@ def http_json(url, timeout=20, headers=None):
 # ----------------------------------------------------------------------------
 # Paroles (LRCLIB)
 # ----------------------------------------------------------------------------
-def fetch_lyrics_candidates(title: str, artist: str):
+def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = None, seed=None):
+    """Recherche LRCLIB en élargissant aux albums trouvés.
+
+    LRCLIB ne renvoie que 20 résultats par recherche (sans pagination) : une
+    entrée mot-à-mot peut être plus loin dans les résultats (ex. Africa de Toto,
+    id 3636036). On relance donc une recherche par album proche de la durée de
+    l'audio, et une recherche exacte par durée (/api/get, ±2 s).
+    """
     cands = []
     seen = set()
 
@@ -87,15 +95,49 @@ def fetch_lyrics_candidates(title: str, artist: str):
             seen.add(key)
             cands.append(it)
 
-    q = urllib.parse.urlencode({"track_name": title, "artist_name": artist})
-    for url in (
-        f"https://lrclib.net/api/search?{q}",
-        "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": f"{artist} {title}"}),
-    ):
+    add_all(seed)
+    if not seed:
+        q = urllib.parse.urlencode({"track_name": title, "artist_name": artist})
+        for url in (
+            f"https://lrclib.net/api/search?{q}",
+            "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": f"{artist} {title}"}),
+        ):
+            try:
+                add_all(http_json(url))
+            except Exception as e:  # noqa: BLE001
+                log("LRCLIB échec:", url, e)
+            time.sleep(0.25)
+
+    # Recherche par album : fait remonter les autres entrées du même album.
+    albums: list[str] = []
+    for c in cands:
+        al = str(c.get("albumName") or "").strip()
+        if not al or al.lower() == "null" or al in albums:
+            continue
+        if duration and c.get("duration"):
+            try:
+                if abs(float(c["duration"]) - float(duration)) > 5.0:
+                    continue
+            except (TypeError, ValueError):
+                pass
+        albums.append(al)
+    for al in albums[:8]:
         try:
-            add_all(http_json(url))
+            add_all(http_json("https://lrclib.net/api/search?" + urllib.parse.urlencode(
+                {"track_name": title, "artist_name": artist, "album_name": al}
+            )))
         except Exception as e:  # noqa: BLE001
-            log("LRCLIB échec:", url, e)
+            log("LRCLIB échec (album):", al, e)
+        time.sleep(0.25)
+
+    # Recherche exacte par durée (LRCLIB accepte ±2 s autour de la durée).
+    if duration and title and artist:
+        try:
+            add_all([http_json("https://lrclib.net/api/get?" + urllib.parse.urlencode(
+                {"track_name": title, "artist_name": artist, "duration": round(float(duration), 2)}
+            ))])
+        except Exception:  # noqa: BLE001
+            pass
     # On ne garde que les résultats qui contiennent au moins des paroles
     return [c for c in cands if c.get("syncedLyrics") or c.get("plainLyrics") or c.get("lyricsfile")]
 
@@ -114,12 +156,36 @@ def parse_lyricsfile(text: str):
         end = float(ln.get("end_ms") or 0) / 1000.0
         words = None
         if ln.get("words"):
+            # LRCLIB découpe parfois les mots en syllabes (« e », « cho », « ing »).
+            # On regroupe les fragments jusqu'à l'espace pour retrouver des mots
+            # entiers, avec le début du premier fragment comme horaire.
             words = []
+            buf = ""
+            buf_start = None
+            buf_end = None
             for w in ln["words"]:
                 wt = str(w.get("text") or "")
-                if not wt.strip():
+                if not wt:
                     continue
-                words.append({"text": wt, "start": float(w.get("start_ms") or 0) / 1000.0})
+                ws = float(w.get("start_ms") or 0) / 1000.0
+                we = float(w.get("end_ms") or 0) / 1000.0
+                if buf_start is None:
+                    buf_start = ws
+                buf += wt
+                if we > 0:
+                    buf_end = we
+                if wt[-1:].isspace():
+                    clean_w = buf.strip()
+                    if clean_w and buf_start is not None:
+                        words.append({"text": clean_w, "start": round(buf_start, 3), "end": round(buf_end if buf_end is not None else ws, 3)})
+                    buf = ""
+                    buf_start = None
+                    buf_end = None
+            clean_w = buf.strip()
+            if clean_w and buf_start is not None:
+                words.append({"text": clean_w, "start": round(buf_start, 3), "end": round(buf_end if buf_end is not None else end, 3)})
+            if not words:
+                words = None
         lines.append({"text": text_, "start": start, "end": end, "words": words})
     return lines
 
@@ -144,48 +210,29 @@ def parse_lrc(text: str):
     return lines
 
 
-def choose_lyrics(cands, duration: float | None):
-    if not cands:
-        return {"source": None, "hasLyrics": False, "hasWordSync": False, "lines": [], "plain": ""}
+def _line_timing_ok(lines, duration: float | None, word_sync: bool = False) -> bool:
+    """Vérifie que des timings collent à la durée réelle de l'audio."""
+    if not lines:
+        return False
+    starts = [l["start"] for l in lines]
+    if starts != sorted(starts) or starts[0] < 0:
+        return False
+    if duration:
+        if starts[0] > duration or starts[-1] >= duration:
+            return False
+        if lines[-1]["end"] > duration + 2.5:
+            return False
+        # Pour du ligne par ligne, une ligne ne doit pas couvrir une pause géante
+        # (sinon l'estimation des mots étale le texte sur toute la pause).
+        if not word_sync:
+            for l in lines:
+                span = l["end"] - l["start"]
+                if span <= 0 or span > 30.0:
+                    return False
+    return True
 
-    def diff(c):
-        d = c.get("duration")
-        if d is None or duration is None:
-            return 99.0
-        return abs(float(d) - float(duration))
 
-    word_cands = [c for c in cands if c.get("hasWordSync") and c.get("lyricsfile")]
-    word_cands.sort(key=diff)
-    picked = None
-    word_sync = False
-    if word_cands and diff(word_cands[0]) <= 12.0:
-        picked = word_cands[0]
-        word_sync = True
-    if picked is None:
-        synced = [c for c in cands if c.get("syncedLyrics") or c.get("lyricsfile")]
-        synced.sort(key=diff)
-        if synced and (diff(synced[0]) <= 15.0 or diff(synced[0]) == 99.0):
-            picked = synced[0]
-    if picked is None:
-        plain_cands = [c for c in cands if c.get("plainLyrics")]
-        plain_cands.sort(key=diff)
-        picked = plain_cands[0] if plain_cands else cands[0]
-
-    lines = []
-    plain = picked.get("plainLyrics") or ""
-    if picked.get("lyricsfile"):
-        try:
-            parsed = parse_lyricsfile(picked["lyricsfile"])
-            has_words = any(l.get("words") for l in parsed)
-            if parsed and (has_words or word_sync or picked.get("syncedLyrics") or lines == []):
-                lines = parsed
-                word_sync = has_words
-        except Exception as e:  # noqa: BLE001
-            log("lyricsfile illisible:", e)
-    if not lines and picked.get("syncedLyrics"):
-        lines = parse_lrc(picked["syncedLyrics"])
-        word_sync = False
-    # Nettoyage : lignes sans texte (interludes) -> on garde le timing, texte « … »
+def _clean_lines(lines):
     clean = []
     for ln in lines:
         if ln["end"] <= ln["start"]:
@@ -197,15 +244,107 @@ def choose_lyrics(cands, duration: float | None):
                 w["end"] = words[i + 1]["start"] if i + 1 < len(words) else max(ln["end"], w["start"] + 0.25)
             ln["words"] = words or None
         clean.append(ln)
+    return clean
+
+
+def _parse_candidate(c, want_words: bool):
+    """Extrait les lignes d'une entrée LRCLIB (lyricsfile prioritaire, sinon LRC)."""
+    lines = []
+    word_sync = False
+    if c.get("lyricsfile"):
+        try:
+            parsed = parse_lyricsfile(c["lyricsfile"])
+        except Exception as e:  # noqa: BLE001
+            log("lyricsfile illisible:", e)
+            parsed = []
+        has_words = any(l.get("words") for l in parsed or [])
+        if parsed and has_words and (want_words or c.get("hasWordSync")):
+            lines = parsed
+            word_sync = True
+        elif parsed and not want_words:
+            lines = parsed
+    if not lines and c.get("syncedLyrics") and not word_sync:
+        lines = parse_lrc(c["syncedLyrics"])
+    return _clean_lines(lines), word_sync
+
+
+def choose_lyrics(cands, duration: float | None):
+    if not cands:
+        return {"source": None, "hasLyrics": False, "hasWordSync": False, "lines": [], "plain": ""}
+
+    def diff(c):
+        d = c.get("duration")
+        if d is None or duration is None:
+            return 99.0
+        try:
+            return abs(float(d) - float(duration))
+        except (TypeError, ValueError):
+            return 99.0
+
+    def has_synced(c):
+        return bool(c.get("syncedLyrics") or c.get("lyricsfile"))
+
+    word_cands = sorted([c for c in cands if c.get("hasWordSync") and c.get("lyricsfile")], key=diff)
+    word_ids = {c.get("id") for c in word_cands}
+    line_cands = sorted([c for c in cands if has_synced(c) and c.get("id") not in word_ids], key=diff)
+
+    MAX_MATCH = 2.0  # écart de durée toléré pour préférer une entrée qui colle à l'audio
+    picked = None
+    lines = []
+    word_sync = False
+
+    # 1) Mot-à-mot dont la durée est la plus proche de l'audio (±2 s).
+    for c in word_cands:
+        if duration is not None and diff(c) > MAX_MATCH:
+            continue
+        l, ws = _parse_candidate(c, want_words=True)
+        if ws and _line_timing_ok(l, duration, word_sync=True):
+            picked, lines, word_sync = c, l, True
+            break
+    # 2) Ligne par ligne dont la durée est la plus proche de l'audio (±2 s) et timings cohérents.
+    if picked is None:
+        for c in line_cands:
+            if duration is not None and diff(c) > MAX_MATCH:
+                continue
+            l, _ = _parse_candidate(c, want_words=False)
+            if l and _line_timing_ok(l, duration):
+                picked, lines, word_sync = c, l, False
+                break
+    # 3) Repli : entrée synchronisée la plus proche, même si la durée diffère plus.
+    if picked is None:
+        for c in word_cands:
+            if diff(c) <= 12.0:
+                l, ws = _parse_candidate(c, want_words=True)
+                if l:
+                    picked, lines, word_sync = c, l, ws
+                    break
+    if picked is None:
+        for c in line_cands:
+            if diff(c) <= 15.0 or diff(c) == 99.0:
+                l, _ = _parse_candidate(c, want_words=False)
+                if l:
+                    picked, lines, word_sync = c, l, False
+                    break
+    if picked is None:
+        plain_cands = sorted([c for c in cands if c.get("plainLyrics")], key=diff)
+        picked = plain_cands[0] if plain_cands else cands[0]
+        lines, word_sync = [], False
+
+    log(
+        "Paroles choisies : LRCLIB %s « %s » — %s (%ss, écart %.2fs, mot-à-mot=%s, %d lignes)"
+        % (picked.get("id"), picked.get("trackName"), picked.get("artistName"), picked.get("duration"),
+           diff(picked), word_sync, len(lines))
+    )
+    plain = picked.get("plainLyrics") or ""
     return {
         "source": "lrclib",
         "lrclibId": picked.get("id"),
         "matchedTrack": picked.get("trackName"),
         "matchedArtist": picked.get("artistName"),
-        "hasLyrics": bool(clean),
-        "hasWordSync": bool(word_sync and any(l.get("words") for l in clean)),
-        "lines": clean,
-        "plain": plain if not clean else "",
+        "hasLyrics": bool(lines),
+        "hasWordSync": bool(word_sync and any(l.get("words") for l in lines)),
+        "lines": lines,
+        "plain": plain if not lines else "",
     }
 
 
@@ -817,6 +956,14 @@ def main():
             artist = ", ".join(artist)
 
     duration = probe_duration(WORK / "source.wav")
+    # Deuxième passe LRCLIB avec la durée réelle de l'audio : albums proches + /api/get par durée.
+    if title or artist:
+        more = fetch_lyrics_candidates(title, artist, duration, seed=cands)
+        known_ids = {c.get("id") for c in cands if c.get("id")}
+        for c in more:
+            if c.get("id") not in known_ids:
+                cands.append(c)
+                known_ids.add(c.get("id"))
     lyrics = choose_lyrics(cands, duration)
     log(f"Paroles : {len(lyrics['lines'])} lignes, mot-à-mot={lyrics['hasWordSync']}")
 

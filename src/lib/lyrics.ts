@@ -89,17 +89,21 @@ export function activeLineIndex(lines: TimedLine[], t: number): number {
 
 const cache = new Map<string, Promise<PreparedLyrics>>();
 
-export function loadLyrics(songId: string): Promise<PreparedLyrics> {
-  const hit = cache.get(songId);
+export function loadLyrics(songId: string, version?: string): Promise<PreparedLyrics> {
+  // La version (date d'ajout de la chanson dans la bibliothèque) change quand une
+  // chanson est reconstruite : on ne réutilise jamais les paroles d'une ancienne version.
+  const key = version ? `${songId}:${version}` : songId;
+  const hit = cache.get(key);
   if (hit) return hit;
-  const p = fetch(lyricsUrl(songId), { cache: 'force-cache' })
+  const url = version ? `${lyricsUrl(songId)}?v=${encodeURIComponent(version)}` : lyricsUrl(songId);
+  const p = fetch(url, { cache: 'no-cache' })
     .then(async (r) => {
       if (!r.ok) return prepareLyrics(null);
       const raw = (await r.json()) as RawLyrics;
       return prepareLyrics(raw);
     })
     .catch(() => prepareLyrics(null));
-  cache.set(songId, p);
+  cache.set(key, p);
   return p;
 }
 

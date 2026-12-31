@@ -6,6 +6,7 @@ import { clamp } from '../lib/util';
 import type { Dash } from './shared';
 
 const GUIDE_KEY = 'km.guide.v1';
+const OFFSET_KEY = 'km.lyricsOffset.v1';
 
 function loadLocalGuide(): number {
   try {
@@ -14,6 +15,28 @@ function loadLocalGuide(): number {
   } catch {
     return 0;
   }
+}
+
+/** Décalage des paroles en secondes, -2 à +2 par pas de 0,1 s (positif = paroles plus tard). */
+function normOffset(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(clamp(n, -2, 2) * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function loadLocalOffset(): number {
+  try {
+    return normOffset(localStorage.getItem(OFFSET_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function formatOffset(v: number): string {
+  const n = normOffset(v);
+  const txt = Math.abs(n).toFixed(1).replace('.', ',');
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${txt} s`;
 }
 
 export function SettingsTab({ dash }: { dash: Dash }) {
@@ -52,6 +75,29 @@ export function SettingsTab({ dash }: { dash: Dash }) {
     guideTimer.current = window.setTimeout(() => {
       dash.send('guide', { value: v / 100 });
       window.setTimeout(() => setGuideDraft(null), 700);
+    }, 120);
+  };
+
+  // Décalage des paroles : la valeur de la TV fait foi (partagée entre tous les téléphones) ; en attendant, on garde la valeur de cet appareil.
+  const remoteOffset = dash.remote?.state?.lyricsOffset;
+  const [offsetLocal, setOffsetLocal] = useState<number>(loadLocalOffset);
+  const [offsetDraft, setOffsetDraft] = useState<number | null>(null);
+  const offsetTimer = useRef<number | null>(null);
+  const offset = typeof remoteOffset === 'number' ? normOffset(remoteOffset) : offsetLocal;
+  const shownOffset = offsetDraft ?? offset;
+  const onOffset = (sec: number) => {
+    const v = normOffset(sec);
+    setOffsetDraft(v);
+    setOffsetLocal(v);
+    try {
+      localStorage.setItem(OFFSET_KEY, String(v));
+    } catch {
+      /* ignore */
+    }
+    if (offsetTimer.current) window.clearTimeout(offsetTimer.current);
+    offsetTimer.current = window.setTimeout(() => {
+      dash.send('lyricsOffset', { value: v });
+      window.setTimeout(() => setOffsetDraft(null), 700);
     }, 120);
   };
 
@@ -256,6 +302,38 @@ export function SettingsTab({ dash }: { dash: Dash }) {
           </button>
           <button type="button" className="btn-text" onClick={() => onGuide(0)} disabled={shownPct === 0}>
             Remettre à 0 %
+          </button>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <h3 className="settings-title">
+          Décalage des paroles <span className="badge badge-accent">{formatOffset(shownOffset)}</span>
+        </h3>
+        <p className="settings-text">
+          Décale les paroles affichées sur la TV par rapport à la musique. Si les paroles s'allument trop tôt, augmente le décalage ; si elles
+          s'allument trop tard, baisse-le. Le réglage est commun à tous les téléphones de la soirée et s'applique tout de suite.
+        </p>
+        <div className="guide-row">
+          <Icon name="clock" size={18} />
+          <input
+            type="range"
+            min={-2}
+            max={2}
+            step={0.1}
+            value={shownOffset}
+            onChange={(e) => onOffset(Number(e.target.value))}
+            aria-label="Décalage des paroles en secondes"
+          />
+          <span className="guide-val">{formatOffset(shownOffset)}</span>
+        </div>
+        <div className="guide-scale">
+          <span>−2 s · paroles plus tôt</span>
+          <span>+2 s · paroles plus tard</span>
+        </div>
+        <div className="settings-actions">
+          <button type="button" className="btn-text" onClick={() => onOffset(0)} disabled={shownOffset === 0}>
+            Remettre à 0 s
           </button>
         </div>
       </section>

@@ -74,6 +74,8 @@ export type KaraokeState = {
   volume: number;
   /** Niveau de la voix guide, de 0 (instrumental seul) à 1 (voix seule au volume de la TV). */
   guide: number;
+  /** Décalage des paroles en secondes (-2 à +2) : positif = paroles affichées plus tard. */
+  lyricsOffset: number;
   history: HistoryItem[];
   pending: PendingItem[];
   error?: string | null;

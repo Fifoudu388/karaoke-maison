@@ -21,6 +21,7 @@ const EMPTY_STATE: KaraokeState = {
   duration: 0,
   volume: 1,
   guide: 0,
+  lyricsOffset: 0,
   history: [],
   pending: [],
   error: null,
@@ -30,6 +31,13 @@ const EMPTY_STATE: KaraokeState = {
 function normGuide(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? clamp(n, 0, 1) : 0;
+}
+/** Décalage des paroles en secondes : -2 à +2 (positif = paroles affichées plus tard). */
+function normOffset(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(clamp(n, -2, 2) * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
 }
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
@@ -47,6 +55,7 @@ function loadTvState(): KaraokeState {
           ...EMPTY_STATE,
           ...s,
           guide: normGuide((s as Partial<KaraokeState>).guide),
+          lyricsOffset: normOffset((s as Partial<KaraokeState>).lyricsOffset),
           playing: false,
           current: s.current ? { ...s.current } : null,
           error: null,
@@ -271,7 +280,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       currentUidRef.current = item.uid;
       setTime(0);
       setLyrics(EMPTY_LYRICS);
-      loadLyrics(item.songId).then((l) => {
+      // Version = date d'ajout dans la bibliothèque : une chanson reconstruite recharge ses nouvelles paroles.
+      const lyricsVersion = libraryRef.current.get(item.songId)?.addedAt;
+      loadLyrics(item.songId, lyricsVersion).then((l) => {
         if (currentUidRef.current === item.uid) {
           const marked = { ...l, hasWordSync: l.hasWordSync || !!item.hasWordSync };
           setLyrics(marked);
@@ -698,6 +709,13 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         if (s.current && a && !a.paused) syncGuide({ play: true });
         return;
       }
+      case 'lyricsOffset': {
+        const off = normOffset(p.value);
+        commit((d) => {
+          d.lyricsOffset = off;
+        });
+        return;
+      }
       case 'request': {
         const raw = p.item as PendingItem | undefined;
         if (!raw || !raw.id || !raw.songId) return;
@@ -820,6 +838,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   };
 
   const current = state?.current ?? null;
+  const lyricsOffset = normOffset(state?.lyricsOffset);
   const hue = useMemo(() => hashHue(current?.songId || room), [current?.songId, room]);
   const progress = current && (state?.duration || current.duration) > 0 ? clamp(time / (state!.duration || current.duration), 0, 1) : 0;
 
@@ -875,7 +894,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           </header>
 
           <main className="tv-lyrics-wrap">
-            <LyricsView lyrics={lyrics} time={time} title={current.title} />
+            <LyricsView lyrics={lyrics} time={time - lyricsOffset} title={current.title} />
           </main>
 
           <footer className="tv-foot">
