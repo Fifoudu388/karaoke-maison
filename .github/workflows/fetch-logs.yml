@@ -1,0 +1,26 @@
+name: Lire journal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  lire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extraire le journal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view 53051738828 --repo Fifoudu388/karaoke-maison --log > /tmp/run.log || true
+          wc -l /tmp/run.log > diag.txt || true
+          grep -nE "=====|YouTube Music|rejeté|candidat|VERSION_OFFICIELLE|À FOURNIR|Paroles|Téléchargement|Lien fourni|Aucune|cookies|LRCLIB|métadonnées|Chaîne|chaîne" /tmp/run.log | tail -500 >> diag.txt || true
+          git add diag.txt
+          git -c user.name="Bibliothèque karaoké" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Diagnostic sélection YouTube Music" || true
+          git push origin HEAD:main
