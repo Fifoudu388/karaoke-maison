@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:51:01Z",
+  "updatedAt": "2026-12-31T19:51:35Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -309,6 +309,20 @@
       "sourceUrl": "https://soundcloud.com/niskens/louise-attaque-jtemmene-au-vent-vocals-lead-vox-by-niskens",
       "addedAt": "2026-12-31T19:50:57Z",
       "sizeBytes": 4527871
+    },
+    {
+      "id": "partenaire-particulier-partenaire-particulier",
+      "title": "Partenaire particulier",
+      "artist": "Partenaire Particulier",
+      "duration": 248.04,
+      "audioFile": "partenaire-particulier-partenaire-particulier.mp3",
+      "lyricsFile": "partenaire-particulier-partenaire-particulier.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/user01-219078553/partenaire-particulier",
+      "addedAt": "2026-12-31T19:51:31Z",
+      "sizeBytes": 5954775
     }
   ]
 }
