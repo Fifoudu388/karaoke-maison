@@ -1,0 +1,121 @@
+name: Reconstruire depuis YouTube Music
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Index de départ dans la bibliothèque (0 = première chanson)"
+        required: false
+        default: "0"
+        type: string
+      count:
+        description: "Nombre de chansons à reconstruire (0 = toutes les suivantes)"
+        required: false
+        default: "0"
+        type: string
+      ids:
+        description: "Ids précis séparés par des virgules (facultatif, prioritaire sur start/count)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  reconstruire:
+    name: Reconstruire les chansons depuis YouTube Music
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Outils (ffmpeg, yt-dlp, Demucs, PyYAML)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet "yt-dlp[default]" "demucs==4.1.0" numpy "pyyaml"
+
+      - name: Cookies YouTube (secret YT_COOKIES obligatoire pour reconstruire)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -z "$YT_COOKIES" ]; then
+            echo "Le secret YT_COOKIES est absent : ajoute-le dans Settings → Secrets and variables → Actions (contenu d'un fichier cookies.txt exporté depuis un navigateur connecté à YouTube), puis relance ce workflow."
+            exit 1
+          fi
+          printf '%s' "$YT_COOKIES" > cookies.txt
+          echo "YT_COOKIES_PATH=cookies.txt" >> "$GITHUB_ENV"
+          echo "Cookies YouTube fournis."
+
+      - name: Reconstruire les instrumentaux et les paroles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ inputs.start }}
+          COUNT: ${{ inputs.count }}
+          IDS: ${{ inputs.ids }}
+          SOURCE_MODE: youtube
+          YT_COOKIES_PATH: cookies.txt
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, subprocess, sys
+          from pathlib import Path
+
+          index = json.loads(Path("library/index.json").read_text(encoding="utf-8"))
+          songs = index.get("songs") or []
+          ids = [x.strip() for x in os.environ.get("IDS", "").split(",") if x.strip()]
+          if ids:
+              selected = [s for s in songs if s.get("id") in ids]
+          else:
+              start = int(os.environ.get("START") or 0)
+              count = int(os.environ.get("COUNT") or 0)
+              selected = songs[start:start + count] if count > 0 else songs[start:]
+          print(f"À reconstruire : {len(selected)} chanson(s)", flush=True)
+          done, failed = 0, []
+          for song in selected:
+              sid = song["id"]
+              title = song.get("title") or ""
+              artist = song.get("artist") or ""
+              env = dict(os.environ, SONG_ID=sid, TITLE=title, ARTIST=artist, QUERY=f"{artist} {title}".strip(), OUT_DIR="out")
+              print(f"\n===== {sid} : {artist} - {title} =====", flush=True)
+              try:
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "building"], env=env)
+                  with open("build.log", "w", encoding="utf-8") as logf:
+                      p = subprocess.run([sys.executable, "scripts/build_song.py"], env=env, stdout=logf, stderr=subprocess.STDOUT)
+                  print(Path("build.log").read_text(encoding="utf-8", errors="replace")[-2500:], flush=True)
+                  if p.returncode != 0:
+                      raise subprocess.CalledProcessError(p.returncode, "build_song.py")
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "publishing"], env=env)
+                  subprocess.run([sys.executable, "scripts/publish_song.py"], env=env, check=True)
+                  subprocess.run([sys.executable, "scripts/status.py", "--mode", "ready"], env=env)
+                  done += 1
+              except subprocess.CalledProcessError as e:
+                  print(f"ÉCHEC {sid}: {e}", flush=True)
+                  failed.append(sid)
+                  try:
+                      subprocess.run([sys.executable, "scripts/status.py", "--mode", "error"], env=env)
+                  except Exception:
+                      pass
+              finally:
+                  for d in ("out", "work"):
+                      shutil.rmtree(d, ignore_errors=True)
+                  try:
+                      Path("build.log").unlink()
+                  except OSError:
+                      pass
+          print(f"\nTerminé : {done} reconstruite(s) depuis YouTube Music, échecs : {failed}", flush=True)
+          if done == 0:
+              sys.exit(1)
+          PY
