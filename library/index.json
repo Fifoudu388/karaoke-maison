@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:03:30Z",
+  "updatedAt": "2026-12-31T21:06:50Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "telephone-un-autre-monde",
-      "title": "Un autre monde",
-      "artist": "Téléphone",
-      "duration": 272.09,
-      "audioFile": "telephone-un-autre-monde.mp3",
-      "lyricsFile": "telephone-un-autre-monde.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/symbiose-rock/telephone-un-autre-monde-1",
-      "addedAt": "2026-12-31T19:39:26Z",
-      "sizeBytes": 6531550
     },
     {
       "id": "brel-ne-me-quitte-pas",
@@ -367,6 +353,25 @@
       "sizeBytes": 6090875,
       "vocalsFile": "mae-il-est-ou-le-bonheur.vocals.mp3",
       "vocalsSizeBytes": 4060636
+    },
+    {
+      "id": "telephone-un-autre-monde",
+      "title": "Un autre monde",
+      "artist": "Téléphone",
+      "duration": 273.83,
+      "audioFile": "telephone-un-autre-monde.mp3",
+      "lyricsFile": "telephone-un-autre-monde.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "TELEPHONE - Un autre monde (Clip officiel)",
+      "sourceChannel": "TELEPHONE Le Groupe",
+      "sourceUrl": "https://www.youtube.com/watch?v=xqnZPHo6qx4",
+      "addedAt": "2026-12-31T21:06:43Z",
+      "sizeBytes": 6573579,
+      "vocalsFile": "telephone-un-autre-monde.vocals.mp3",
+      "vocalsSizeBytes": 4382426
     }
   ]
 }
