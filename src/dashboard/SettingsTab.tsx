@@ -57,12 +57,17 @@ export function SettingsTab({ dash }: { dash: Dash }) {
   const currentSong = current ? dash.library.songs.find((s) => s.id === current.songId) : undefined;
   const currentHasVocals = !!currentSong?.hasVocals;
   const anyVocalsSong = dash.library.songs.find((s) => s.hasVocals);
+  // État de la voix guide côté TV (la TV l'indique quand elle ne peut pas lire la deuxième piste).
+  const tvGuideUnavailable = dash.remote?.state?.guideAvailable === false;
+  const tvGuideNeedsGesture = !!dash.remote?.state?.guideNeedsGesture;
+  const tvGuideError = dash.remote?.state?.guideError || '';
 
   useEffect(() => {
     setRoomDraft(settings.room);
   }, [settings.room]);
 
   const onGuide = (pct: number) => {
+    if (tvGuideUnavailable) return;
     const v = clamp(Math.round(pct), 0, 100);
     setGuideDraft(v);
     setGuideLocal(v);
@@ -128,6 +133,7 @@ export function SettingsTab({ dash }: { dash: Dash }) {
     };
   }, []);
   const togglePreview = () => {
+    if (tvGuideUnavailable) return;
     if (previewing) {
       stopPreview();
       return;
@@ -268,6 +274,19 @@ export function SettingsTab({ dash }: { dash: Dash }) {
           l'instrumental (comme avant). À 10 %, la voix est entendue doucement en arrière-plan. Le réglage est commun à tous les téléphones de
           la soirée et s'applique tout de suite, même au milieu d'une chanson.
         </p>
+        {tvGuideUnavailable ? (
+          <p className="settings-hint">
+            La TV n'a pas pu lire la piste voix : la jauge est désactivée sur cette TV et la musique reste en instrumental seul.{' '}
+            {tvGuideError ? <>Détail : {tvGuideError} </> : null}
+            Recharge la page TV puis réessaie ; si le message revient, cette TV ne gère pas deux pistes audio en même temps.
+          </p>
+        ) : null}
+        {!tvGuideUnavailable && tvGuideNeedsGesture ? (
+          <p className="settings-hint">
+            La TV attend un appui : sur l'écran TV, appuie sur « Activer la voix guide » (bouton OK de la télécommande ou clic) pour autoriser
+            la voix.
+          </p>
+        ) : null}
         <div className="guide-row">
           <Icon name="mic" size={18} />
           <input
@@ -277,6 +296,7 @@ export function SettingsTab({ dash }: { dash: Dash }) {
             step={1}
             value={shownPct}
             onChange={(e) => onGuide(Number(e.target.value))}
+            disabled={tvGuideUnavailable}
             aria-label="Niveau de la voix guide en pourcentage"
           />
           <span className="guide-val">{shownPct} %</span>
@@ -297,10 +317,10 @@ export function SettingsTab({ dash }: { dash: Dash }) {
           </p>
         ) : null}
         <div className="settings-actions">
-          <button type="button" className="btn btn-ghost btn-small" onClick={togglePreview}>
+          <button type="button" className="btn btn-ghost btn-small" onClick={togglePreview} disabled={tvGuideUnavailable}>
             <Icon name={previewing ? 'pause' : 'play'} size={16} /> {previewing ? 'Arrêter l’essai' : 'Écouter un essai'}
           </button>
-          <button type="button" className="btn-text" onClick={() => onGuide(0)} disabled={shownPct === 0}>
+          <button type="button" className="btn-text" onClick={() => onGuide(0)} disabled={shownPct === 0 || tvGuideUnavailable}>
             Remettre à 0 %
           </button>
         </div>

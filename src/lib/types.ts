@@ -76,6 +76,12 @@ export type KaraokeState = {
   guide: number;
   /** Décalage des paroles en secondes (-2 à +2) : positif = paroles affichées plus tard. */
   lyricsOffset: number;
+  /** Voix guide côté TV : false = cette TV n'a pas pu lire la deuxième piste (jauge désactivée). */
+  guideAvailable?: boolean;
+  /** Détail lisible de l'échec de la voix guide sur la TV (pour diagnostiquer). */
+  guideError?: string | null;
+  /** La TV attend un appui sur son écran pour autoriser la piste voix (politique d'autoplay). */
+  guideNeedsGesture?: boolean;
   history: HistoryItem[];
   pending: PendingItem[];
   error?: string | null;

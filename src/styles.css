@@ -2169,6 +2169,11 @@ input::placeholder {
   cursor: pointer;
 }
 
+.guide-row input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .guide-val {
   min-width: 48px;
   text-align: right;
@@ -3271,6 +3276,34 @@ input::placeholder {
   background: rgba(139, 124, 255, 0.28);
   border: 1px solid rgba(139, 124, 255, 0.55);
   color: #fff;
+}
+
+.tv-guide-unlock {
+  position: absolute;
+  left: 50%;
+  bottom: 17vh;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.7em 1.5em;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: rgba(139, 124, 255, 0.92);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(16px, 1.4vw, 28px);
+  cursor: pointer;
+  z-index: 8;
+  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.45);
+}
+
+.tv-guide-unlock:hover,
+.tv-guide-unlock:focus-visible {
+  background: var(--accent);
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 
 .tv-error {
