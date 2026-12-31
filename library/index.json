@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:12:53Z",
+  "updatedAt": "2026-12-31T21:15:25Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "piaf-la-vie-en-rose",
-      "title": "La vie en rose",
-      "artist": "Édith Piaf",
-      "duration": 174.13,
-      "audioFile": "piaf-la-vie-en-rose.mp3",
-      "lyricsFile": "piaf-la-vie-en-rose.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/anacanas/la-vie-en-rose",
-      "addedAt": "2026-12-31T19:42:08Z",
-      "sizeBytes": 4180531
     },
     {
       "id": "queen-bohemian-rhapsody",
@@ -382,6 +368,25 @@
       "sizeBytes": 5582369,
       "vocalsFile": "stromae-papaoutai.vocals.mp3",
       "vocalsSizeBytes": 3721613
+    },
+    {
+      "id": "piaf-la-vie-en-rose",
+      "title": "La vie en rose",
+      "artist": "Édith Piaf",
+      "duration": 186.73,
+      "audioFile": "piaf-la-vie-en-rose.mp3",
+      "lyricsFile": "piaf-la-vie-en-rose.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "La Vie En Rose",
+      "sourceChannel": "Edith Piaf Officiel",
+      "sourceUrl": "https://www.youtube.com/watch?v=MM8ULtqEdbQ",
+      "addedAt": "2026-12-31T21:15:18Z",
+      "sizeBytes": 4483367,
+      "vocalsFile": "piaf-la-vie-en-rose.vocals.mp3",
+      "vocalsSizeBytes": 2988952
     }
   ]
 }
