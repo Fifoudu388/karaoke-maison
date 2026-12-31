@@ -1,0 +1,47 @@
+name: Test PO token
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Outils
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet "yt-dlp[default]"
+      - name: Fournisseur PO token
+        run: bash scripts/start_pot_provider.sh
+      - name: Cookies et tests clients
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s' "$YT_COOKIES" > cookies.txt
+          echo "cookies=$(wc -c < cookies.txt) octets"
+          python -m yt_dlp --version
+          python -m pip show bgutil-ytdlp-pot-provider | grep -E "Name|Version|Location" || true
+          URL="https://music.youtube.com/watch?v=YkLLcIKhJ64"
+          for client in default web mweb web_safari web_music tv tv_simply android ios; do
+            echo "===== CLIENT=$client ====="
+            EXTRA=()
+            if [ "$client" != "default" ]; then EXTRA=(--extractor-args "youtube:player_client=$client"); fi
+            timeout 70 python -m yt_dlp -v --no-playlist --cookies cookies.txt "${EXTRA[@]}" -f "bestaudio/best" --get-url "$URL" > /tmp/out-$client.txt 2>&1 || true
+            grep -aiE "pot:bgutil|PO Token|GVS|ERROR|Sign in|not a bot|storyboard|Only images|Requested format|No video formats|player_client|Downloading.*(client|player API)|https?://" /tmp/out-$client.txt | tail -n 18 | cut -c1-400
+            echo "lignes=$(wc -l < /tmp/out-$client.txt)"
+          done
+          echo "===== SANS COOKIES WEB ====="
+          timeout 70 python -m yt_dlp -v --no-playlist --extractor-args "youtube:player_client=web" -f "bestaudio/best" --get-url "$URL" > /tmp/out-nocookie.txt 2>&1 || true
+          grep -aiE "pot:bgutil|PO Token|GVS|ERROR|Sign in|not a bot|storyboard|Only images|Requested format|No video formats|player_client|Downloading.*(client|player API)|https?://" /tmp/out-nocookie.txt | tail -n 18 | cut -c1-400
+          echo "===== FIN ====="
