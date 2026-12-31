@@ -2,7 +2,9 @@
 """Construit l'instrumental et les paroles d'une chanson pour la bibliothèque karaoké.
 
 Étapes :
-  1. Cherche les paroles synchronisées sur LRCLIB (et la durée attendue).
+  1. Cherche les paroles synchronisées sur LRCLIB (et la durée attendue), avec
+     repli sur l'API gratuite lrc.red (mot-à-mot ou ligne par ligne) quand
+     LRCLIB n'a pas de mot-à-mot qui colle à la durée de l'audio.
   2. Télécharge l'audio : YouTube Music / YouTube en priorité (yt-dlp, avec les
      cookies du secret YT_COOKIES s'ils sont fournis). Repli SoundCloud très
      filtré (titre, artiste, durée exacte, aucun mot interdit) uniquement si
@@ -34,6 +36,11 @@ from pathlib import Path
 import yaml
 
 UA = "KaraokeMaison/1.0 (https://github.com/Fifoudu388/karaoke-maison)"
+# lrc.red demande un User-Agent qui identifie l'application et un lien de contact.
+LRC_RED_UA = "KaraokeMaison/1.0 (https://fifoudu388.github.io/karaoke-maison; https://github.com/Fifoudu388/karaoke-maison)"
+# Écart de durée toléré entre l'audio et une entrée de paroles (~2 s ; 2,5 s
+# pour absorber les métadonnées arrondies, ex. 198 s contre 200,27 s).
+LYRICS_MAX_MATCH = 2.5
 WORK = Path("work")
 OUT = Path(os.environ.get("OUT_DIR", "out"))
 
@@ -71,16 +78,24 @@ def http_json(url, timeout=20, headers=None):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
+def http_text(url, timeout=20, headers=None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/plain, */*", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
 # ----------------------------------------------------------------------------
 # Paroles (LRCLIB)
 # ----------------------------------------------------------------------------
-def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = None, seed=None):
-    """Recherche LRCLIB en élargissant aux albums trouvés.
+def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = None, seed=None, extra_artists=None):
+    """Recherche LRCLIB en élargissant aux albums trouvés et aux artistes alternatifs.
 
     LRCLIB ne renvoie que 20 résultats par recherche (sans pagination) : une
     entrée mot-à-mot peut être plus loin dans les résultats (ex. Africa de Toto,
     id 3636036). On relance donc une recherche par album proche de la durée de
     l'audio, et une recherche exacte par durée (/api/get, ±2 s).
+    ``extra_artists`` permet de chercher la chaîne réelle de l'audio (ex. une
+    vidéo « - Topic » d'un cover) pour trouver la bonne entrée mot-à-mot.
     """
     cands = []
     seen = set()
@@ -107,6 +122,17 @@ def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = No
             except Exception as e:  # noqa: BLE001
                 log("LRCLIB échec:", url, e)
             time.sleep(0.25)
+    # Artiste réel de l'audio (chaîne YouTube / Topic) s'il diffère de l'artiste demandé.
+    for alt in extra_artists or []:
+        if not alt or not title or norm(alt) == norm(artist):
+            continue
+        try:
+            add_all(http_json("https://lrclib.net/api/search?" + urllib.parse.urlencode({
+                "track_name": title, "artist_name": alt
+            })))
+        except Exception as e:  # noqa: BLE001
+            log("LRCLIB échec (artiste audio):", alt, e)
+        time.sleep(0.25)
 
     # Recherche par album : fait remonter les autres entrées du même album.
     albums: list[str] = []
@@ -140,6 +166,144 @@ def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = No
             pass
     # On ne garde que les résultats qui contiennent au moins des paroles
     return [c for c in cands if c.get("syncedLyrics") or c.get("plainLyrics") or c.get("lyricsfile")]
+
+
+def _lyrics_title_ok(hit_title: str, title: str) -> bool:
+    """Le titre de l'entrée lrc.red correspond-il au titre demandé (accents/ponctuation ignorés) ?"""
+    nt, ht = norm(title), norm(hit_title)
+    if not nt or not ht:
+        return False
+    return ht == nt or nt in ht
+
+
+def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = None):
+    """Fournisseur de secours gratuit lrc.red (API publique, sans clé).
+
+    On interroge /search.json (par titre, puis artiste + titre, 2 pages max),
+    on garde les entrées dont le titre correspond ET dont la durée colle à
+    l'audio, puis on lit /s/<ISRC>.json (sync word/line/none) et
+    /s/<ISRC>.lyricsfile.yaml (même format YAML que LRCLIB). Les entrées sans
+    horaires (sync=none) sont ignorées : on préfère des lignes justes ou un
+    mot-à-mot, jamais du texte brut à la place de paroles synchronisées.
+    """
+    if not title:
+        return []
+    queries = [title]
+    if artist and norm(f"{artist} {title}") != norm(title):
+        queries.append(f"{artist} {title}")
+    hits = []
+    seen = set()
+    for q in queries:
+        after = None
+        for _page in range(2):
+            params = {"q": q}
+            if after:
+                params["after"] = after
+            try:
+                data = http_json(
+                    "https://lrc.red/search.json?" + urllib.parse.urlencode(params),
+                    headers={"User-Agent": LRC_RED_UA},
+                )
+            except Exception as e:  # noqa: BLE001
+                log("lrc.red échec (recherche):", q, e)
+                break
+            for h in data.get("hits") or []:
+                if not isinstance(h, dict):
+                    continue
+                isrc = str(h.get("isrc") or "").strip()
+                if not isrc or isrc in seen:
+                    continue
+                if not _lyrics_title_ok(h.get("title") or "", title):
+                    continue
+                seen.add(isrc)
+                hits.append(h)
+            after = data.get("next")
+            if not after:
+                break
+            time.sleep(0.25)
+        time.sleep(0.25)
+
+    def hdiff(h):
+        d = h.get("duration")
+        if d is None or duration is None:
+            return 99.0
+        try:
+            return abs(float(d) - float(duration))
+        except (TypeError, ValueError):
+            return 99.0
+
+    if duration is not None:
+        # Un peu de marge avant lecture des métadonnées ; le choix final applique LYRICS_MAX_MATCH.
+        hits = [h for h in hits if hdiff(h) <= LYRICS_MAX_MATCH + 0.75]
+    hits.sort(key=hdiff)
+    out = []
+    checked = 0
+    for h in hits:
+        if checked >= 8:
+            break
+        isrc = str(h.get("isrc") or "").strip()
+        checked += 1
+        try:
+            meta = http_json(
+                f"https://lrc.red/s/{isrc}.json",
+                headers={"User-Agent": LRC_RED_UA},
+            )
+        except Exception as e:  # noqa: BLE001
+            log("lrc.red échec (métadonnées):", isrc, e)
+            meta = {}
+        finally:
+            time.sleep(0.25)
+        sync = str(meta.get("sync") or "").lower()
+        if sync not in ("word", "line"):
+            continue
+        dur = meta.get("duration") or h.get("duration")
+        if duration is not None:
+            try:
+                if abs(float(dur) - float(duration)) > LYRICS_MAX_MATCH:
+                    continue
+            except (TypeError, ValueError):
+                continue
+        lyricsfile = None
+        synced = None
+        try:
+            lyricsfile = http_text(
+                f"https://lrc.red/s/{isrc}.lyricsfile.yaml",
+                headers={"User-Agent": LRC_RED_UA, "Accept": "application/yaml, text/plain, */*"},
+            )
+        except Exception:  # noqa: BLE001
+            lyricsfile = None
+        finally:
+            time.sleep(0.25)
+        if not lyricsfile:
+            try:
+                synced = http_text(
+                    f"https://lrc.red/s/{isrc}.lrc",
+                    headers={"User-Agent": LRC_RED_UA, "Accept": "text/plain, */*"},
+                )
+            except Exception as e:  # noqa: BLE001
+                log("lrc.red échec (paroles):", isrc, e)
+                synced = None
+            finally:
+                time.sleep(0.25)
+        if not lyricsfile and not synced:
+            continue
+        out.append({
+            "provider": "lrc.red",
+            "isrc": isrc,
+            "id": isrc,
+            "trackName": meta.get("title") or h.get("title"),
+            "artistName": meta.get("artist") or h.get("artist"),
+            "albumName": meta.get("album") or h.get("album"),
+            "duration": dur,
+            "hasWordSync": sync == "word",
+            "lyricsfile": lyricsfile,
+            "syncedLyrics": None if lyricsfile else synced,
+            "plainLyrics": "",
+        })
+        if len(out) >= 3:
+            break
+    log(f"lrc.red : {len(hits)} résultat(s) proche(s), {len(out)} entrée(s) synchronisée(s) retenue(s)")
+    return out
 
 
 def parse_lyricsfile(text: str):
@@ -248,7 +412,7 @@ def _clean_lines(lines):
 
 
 def _parse_candidate(c, want_words: bool):
-    """Extrait les lignes d'une entrée LRCLIB (lyricsfile prioritaire, sinon LRC)."""
+    """Extrait les lignes d'une entrée LRCLIB ou lrc.red (lyricsfile prioritaire, sinon LRC)."""
     lines = []
     word_sync = False
     if c.get("lyricsfile"):
@@ -268,6 +432,24 @@ def _parse_candidate(c, want_words: bool):
     return _clean_lines(lines), word_sync
 
 
+def has_word_match(cands, duration: float | None) -> bool:
+    """Vrai si les candidats contiennent déjà un mot-à-mot qui colle à la durée de l'audio."""
+    for c in cands or []:
+        if not c.get("hasWordSync") or not (c.get("lyricsfile") or c.get("syncedLyrics")):
+            continue
+        d = c.get("duration")
+        if duration is not None and d is not None:
+            try:
+                if abs(float(d) - float(duration)) > LYRICS_MAX_MATCH:
+                    continue
+            except (TypeError, ValueError):
+                continue
+        l, ws = _parse_candidate(c, want_words=True)
+        if ws and _line_timing_ok(l, duration, word_sync=True):
+            return True
+    return False
+
+
 def choose_lyrics(cands, duration: float | None):
     if not cands:
         return {"source": None, "hasLyrics": False, "hasWordSync": False, "lines": [], "plain": ""}
@@ -284,11 +466,23 @@ def choose_lyrics(cands, duration: float | None):
     def has_synced(c):
         return bool(c.get("syncedLyrics") or c.get("lyricsfile"))
 
-    word_cands = sorted([c for c in cands if c.get("hasWordSync") and c.get("lyricsfile")], key=diff)
-    word_ids = {c.get("id") for c in word_cands}
-    line_cands = sorted([c for c in cands if has_synced(c) and c.get("id") not in word_ids], key=diff)
+    def provider(c):
+        return c.get("provider") or "lrclib"
 
-    MAX_MATCH = 2.0  # écart de durée toléré pour préférer une entrée qui colle à l'audio
+    # LRCLIB reste prioritaire quand son mot-à-mot (ou sa ligne) colle à la durée ;
+    # lrc.red sert de secours et ne passe devant que si LRCLIB n'a rien de ce niveau.
+    WORD_PROV = {"lrclib": 0, "lrc.red": 1}
+    word_cands = sorted(
+        [c for c in cands if c.get("hasWordSync") and (c.get("lyricsfile") or c.get("syncedLyrics"))],
+        key=lambda c: (WORD_PROV.get(provider(c), 2), diff(c)),
+    )
+    word_ids = {(provider(c), c.get("id")) for c in word_cands}
+    line_cands = sorted(
+        [c for c in cands if has_synced(c) and (provider(c), c.get("id")) not in word_ids],
+        key=lambda c: (WORD_PROV.get(provider(c), 2), diff(c)),
+    )
+
+    MAX_MATCH = LYRICS_MAX_MATCH  # écart de durée toléré (~2 s) pour préférer une entrée qui colle à l'audio
     picked = None
     lines = []
     word_sync = False
@@ -330,15 +524,16 @@ def choose_lyrics(cands, duration: float | None):
         picked = plain_cands[0] if plain_cands else cands[0]
         lines, word_sync = [], False
 
+    prov = provider(picked)
+    prov_label = "lrc.red" if prov == "lrc.red" else "LRCLIB"
     log(
-        "Paroles choisies : LRCLIB %s « %s » — %s (%ss, écart %.2fs, mot-à-mot=%s, %d lignes)"
-        % (picked.get("id"), picked.get("trackName"), picked.get("artistName"), picked.get("duration"),
-           diff(picked), word_sync, len(lines))
+        "Paroles choisies : %s %s « %s » — %s (%ss, écart %.2fs, mot-à-mot=%s, %d lignes)"
+        % (prov_label, picked.get("isrc") if prov == "lrc.red" else picked.get("id"), picked.get("trackName"),
+           picked.get("artistName"), picked.get("duration"), diff(picked), word_sync, len(lines))
     )
     plain = picked.get("plainLyrics") or ""
-    return {
-        "source": "lrclib",
-        "lrclibId": picked.get("id"),
+    result = {
+        "source": prov,
         "matchedTrack": picked.get("trackName"),
         "matchedArtist": picked.get("artistName"),
         "hasLyrics": bool(lines),
@@ -346,6 +541,11 @@ def choose_lyrics(cands, duration: float | None):
         "lines": lines,
         "plain": plain if not lines else "",
     }
+    if prov == "lrc.red":
+        result["lrcredIsrc"] = picked.get("isrc") or picked.get("id")
+    else:
+        result["lrclibId"] = picked.get("id")
+    return result
 
 
 # ----------------------------------------------------------------------------
@@ -956,14 +1156,26 @@ def main():
             artist = ", ".join(artist)
 
     duration = probe_duration(WORK / "source.wav")
-    # Deuxième passe LRCLIB avec la durée réelle de l'audio : albums proches + /api/get par durée.
+    # Chaîne réelle de l'audio (souvent « Artiste - Topic ») : utile pour retrouver
+    # l'entrée mot-à-mot exacte d'un cover/tribute sur LRCLIB.
+    extra_artists = []
+    channel = _str_list(info.get("channel") or info.get("uploader") or "").strip()
+    if channel:
+        ch_clean = re.sub(r"\s+-\s+Topic\s*$", "", channel, flags=re.I).strip()
+        if ch_clean and norm(ch_clean) != norm(artist):
+            extra_artists.append(ch_clean)
+    # Deuxième passe LRCLIB avec la durée réelle de l'audio : albums proches, /api/get par durée et artiste réel.
     if title or artist:
-        more = fetch_lyrics_candidates(title, artist, duration, seed=cands)
-        known_ids = {c.get("id") for c in cands if c.get("id")}
+        more = fetch_lyrics_candidates(title, artist, duration, seed=cands, extra_artists=extra_artists)
+        known = {(c.get("provider") or "lrclib", c.get("id")) for c in cands if c.get("id")}
         for c in more:
-            if c.get("id") not in known_ids:
+            key = (c.get("provider") or "lrclib", c.get("id"))
+            if key not in known:
                 cands.append(c)
-                known_ids.add(c.get("id"))
+                known.add(key)
+        # Secours lrc.red uniquement si LRCLIB n'a pas déjà un mot-à-mot qui colle à l'audio.
+        if not has_word_match(cands, duration):
+            cands.extend(fetch_lrcred_candidates(title, artist, duration))
     lyrics = choose_lyrics(cands, duration)
     log(f"Paroles : {len(lyrics['lines'])} lignes, mot-à-mot={lyrics['hasWordSync']}")
 
