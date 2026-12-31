@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:48:11Z",
+  "updatedAt": "2026-12-31T19:48:36Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -253,6 +253,20 @@
       "sourceUrl": "https://soundcloud.com/rickgoldman2/mistral-gagnant-renaud-1985",
       "addedAt": "2026-12-31T19:48:07Z",
       "sizeBytes": 4015630
+    },
+    {
+      "id": "hallyday-allumer-le-feu",
+      "title": "Allumer le feu",
+      "artist": "Johnny Hallyday",
+      "duration": 333.97,
+      "audioFile": "hallyday-allumer-le-feu.mp3",
+      "lyricsFile": "hallyday-allumer-le-feu.json",
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/abdjfab/allumer-le-feu-de-johnny-hallyday",
+      "addedAt": "2026-12-31T19:48:32Z",
+      "sizeBytes": 8016762
     }
   ]
 }
