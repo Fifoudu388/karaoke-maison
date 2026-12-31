@@ -8,8 +8,10 @@
      filtré (titre, artiste, durée exacte, aucun mot interdit) uniquement si
      aucun cookie n'est configuré. Dès que les cookies sont là, YouTube est la
      seule source : pas de repli silencieux.
-  3. Sépare la voix avec Demucs (htdemucs) et garde l'instrumental en MP3.
-  4. Écrit out/<id>.mp3, out/<id>.json (paroles) et out/meta.json.
+  3. Sépare la voix avec Demucs (htdemucs), garde l'instrumental en MP3 et
+     la piste voix (voix guide réglable sur la TV) en out/<id>.vocals.mp3.
+  4. Écrit out/<id>.mp3, out/<id>.vocals.mp3 (si voix), out/<id>.json (paroles)
+     et out/meta.json.
 
 Variables d'environnement : SONG_ID, TITLE, ARTIST, QUERY, OUT_DIR (défaut « out »),
 SOURCE_MODE (« auto » par défaut, ou « youtube » pour interdire SoundCloud).
@@ -709,24 +711,50 @@ def download_audio(title: str, artist: str, query: str, expected: float | None) 
 # ----------------------------------------------------------------------------
 # Séparation + encodage
 # ----------------------------------------------------------------------------
+def _encode_mp3(src: Path, dst: Path, title: str, artist: str, bitrate: str, min_size: int, label: str) -> bool:
+    run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
+        "-codec:a", "libmp3lame", "-b:a", bitrate, "-ar", "44100", "-ac", "2",
+        "-metadata", f"title={title}", "-metadata", f"artist={artist}", "-metadata", f"album={label}",
+        "-id3v2_version", "3", str(dst),
+    ], timeout=300)
+    return dst.exists() and dst.stat().st_size >= min_size
+
+
 def separate_and_encode(song_id: str, title: str, artist: str):
+    """Sépare la voix (Demucs) et encode l'instrumental ET la piste voix guide.
+
+    Renvoie (instrumental_mp3, voix_mp3 ou None). La piste voix a exactement la
+    même durée que l'instrumental (même source, même début) : elle sert de voix
+    guide réglable sur la TV, jouée en même temps que l'instrumental.
+    """
     sep = WORK / "sep"
     run([sys.executable, "-m", "demucs", "-n", "htdemucs", "--two-stems", "vocals", "-o", str(sep), str(WORK / "source.wav")], timeout=2400)
     found = list(sep.glob("htdemucs/*/no_vocals.wav"))
     if not found:
         raise RuntimeError("Demucs n'a pas produit de fichier no_vocals.wav")
     instrumental = found[0]
+    vocals = instrumental.parent / "vocals.wav"
     OUT.mkdir(parents=True, exist_ok=True)
     mp3 = OUT / f"{song_id}.mp3"
-    run([
-        "ffmpeg", "-y", "-loglevel", "error", "-i", str(instrumental),
-        "-codec:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2",
-        "-metadata", f"title={title}", "-metadata", f"artist={artist}",
-        "-id3v2_version", "3", str(mp3),
-    ], timeout=300)
-    if not mp3.exists() or mp3.stat().st_size < 100_000:
+    if not _encode_mp3(instrumental, mp3, title, artist, "192k", 100_000, "Instrumental"):
         raise RuntimeError("Encodage MP3 échoué")
-    return mp3
+    vocals_mp3 = None
+    if vocals.exists() and vocals.stat().st_size > 10_000:
+        vmp3 = OUT / f"{song_id}.vocals.mp3"
+        if _encode_mp3(vocals, vmp3, title, artist, "128k", 20_000, "Voix guide"):
+            vocals_mp3 = vmp3
+            log(f"Piste voix guide encodée : {vmp3.name} ({vmp3.stat().st_size} octets, durée {probe_duration(vmp3)}s)")
+        else:
+            log("Piste voix ignorée : encodage vide ou trop petit.")
+            try:
+                vmp3.unlink()
+            except OSError:
+                pass
+    else:
+        log("Piste voix absente de la séparation : la chanson n'aura pas de voix guide.")
+    log(f"Instrumental encodé : {mp3.name} ({mp3.stat().st_size} octets, durée {probe_duration(mp3)}s)")
+    return mp3, vocals_mp3
 
 
 def probe_duration(path: Path) -> float:
@@ -792,7 +820,7 @@ def main():
     lyrics = choose_lyrics(cands, duration)
     log(f"Paroles : {len(lyrics['lines'])} lignes, mot-à-mot={lyrics['hasWordSync']}")
 
-    mp3 = separate_and_encode(song_id, title, artist)
+    mp3, vocals_mp3 = separate_and_encode(song_id, title, artist)
 
     (OUT / f"{song_id}.json").write_text(json.dumps(lyrics, ensure_ascii=False), encoding="utf-8")
     meta = {
@@ -802,6 +830,7 @@ def main():
         "duration": duration,
         "audioFile": f"{song_id}.mp3",
         "lyricsFile": f"{song_id}.json",
+        "hasVocals": bool(vocals_mp3),
         "hasLyrics": bool(lyrics["hasLyrics"]),
         "hasWordSync": bool(lyrics["hasWordSync"]),
         "source": source_label,
@@ -811,6 +840,9 @@ def main():
         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sizeBytes": mp3.stat().st_size,
     }
+    if vocals_mp3:
+        meta["vocalsFile"] = f"{song_id}.vocals.mp3"
+        meta["vocalsSizeBytes"] = vocals_mp3.stat().st_size
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     log("Terminé :", json.dumps(meta, ensure_ascii=False))
 

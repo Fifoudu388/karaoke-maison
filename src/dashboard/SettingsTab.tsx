@@ -1,8 +1,20 @@
-import { useEffect, useState } from 'react';
-import { APP_VERSION, DEFAULT_BROKERS, OWNER, REPO, repoUrl, tvUrl } from '../lib/config';
+import { useEffect, useRef, useState } from 'react';
+import { APP_VERSION, audioUrl, DEFAULT_BROKERS, OWNER, REPO, repoUrl, tvUrl, vocalsUrl } from '../lib/config';
 import { checkToken } from '../lib/github';
 import { Icon, toast } from '../lib/ui';
+import { clamp } from '../lib/util';
 import type { Dash } from './shared';
+
+const GUIDE_KEY = 'km.guide.v1';
+
+function loadLocalGuide(): number {
+  try {
+    const n = Number(localStorage.getItem(GUIDE_KEY));
+    return Number.isFinite(n) ? clamp(Math.round(n), 0, 100) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export function SettingsTab({ dash }: { dash: Dash }) {
   const { settings, updateSettings } = dash;
@@ -11,9 +23,107 @@ export function SettingsTab({ dash }: { dash: Dash }) {
   const [testing, setTesting] = useState(false);
   const [roomDraft, setRoomDraft] = useState(settings.room);
 
+  // Voix guide : la valeur de la TV fait foi (partagée entre tous les téléphones) ; en attendant, on garde la valeur de cet appareil.
+  const remoteGuide = dash.remote?.state?.guide;
+  const [guideLocal, setGuideLocal] = useState<number>(loadLocalGuide);
+  const [guideDraft, setGuideDraft] = useState<number | null>(null);
+  const guideTimer = useRef<number | null>(null);
+  const guidePct = typeof remoteGuide === 'number' ? Math.round(clamp(remoteGuide, 0, 1) * 100) : guideLocal;
+  const shownPct = guideDraft ?? guidePct;
+  const current = dash.remote?.state?.current ?? null;
+  const currentSong = current ? dash.library.songs.find((s) => s.id === current.songId) : undefined;
+  const currentHasVocals = !!currentSong?.hasVocals;
+  const anyVocalsSong = dash.library.songs.find((s) => s.hasVocals);
+
   useEffect(() => {
     setRoomDraft(settings.room);
   }, [settings.room]);
+
+  const onGuide = (pct: number) => {
+    const v = clamp(Math.round(pct), 0, 100);
+    setGuideDraft(v);
+    setGuideLocal(v);
+    try {
+      localStorage.setItem(GUIDE_KEY, String(v));
+    } catch {
+      /* ignore */
+    }
+    if (guideTimer.current) window.clearTimeout(guideTimer.current);
+    guideTimer.current = window.setTimeout(() => {
+      dash.send('guide', { value: v / 100 });
+      window.setTimeout(() => setGuideDraft(null), 700);
+    }, 120);
+  };
+
+  // Essai local : joue quelques secondes l'instrumental + la voix au niveau choisi, directement sur ce téléphone.
+  const [previewing, setPreviewing] = useState(false);
+  const previewRef = useRef<{ a: HTMLAudioElement; v: HTMLAudioElement; timer: number } | null>(null);
+  const stopPreview = () => {
+    const p = previewRef.current;
+    if (p) {
+      window.clearTimeout(p.timer);
+      p.a.pause();
+      p.v.pause();
+      p.a.removeAttribute('src');
+      p.v.removeAttribute('src');
+    }
+    previewRef.current = null;
+    setPreviewing(false);
+  };
+  useEffect(() => {
+    return () => {
+      const p = previewRef.current;
+      if (p) {
+        window.clearTimeout(p.timer);
+        p.a.pause();
+        p.v.pause();
+      }
+      previewRef.current = null;
+    };
+  }, []);
+  const togglePreview = () => {
+    if (previewing) {
+      stopPreview();
+      return;
+    }
+    const song = currentHasVocals ? currentSong : anyVocalsSong;
+    if (!song) {
+      toast('Aucune chanson avec voix guide pour le moment. Reconstruis la bibliothèque depuis YouTube Music.', 'info', 4500);
+      return;
+    }
+    const a = new Audio(audioUrl(song.id));
+    const v = new Audio(vocalsUrl(song.id));
+    a.preload = 'auto';
+    v.preload = 'auto';
+    const pct = shownPct / 100;
+    a.volume = 0.7;
+    v.volume = 0.7 * pct;
+    v.muted = pct <= 0;
+    const entry = { a, v, timer: 0 };
+    previewRef.current = entry;
+    setPreviewing(true);
+    const ready = (el: HTMLAudioElement) =>
+      new Promise<void>((res) => {
+        if (el.readyState >= 1) return res();
+        el.addEventListener('loadedmetadata', () => res(), { once: true });
+        el.addEventListener('error', () => res(), { once: true });
+      });
+    const startAt = Math.min(15, Math.max(0, (song.duration || 30) * 0.2));
+    Promise.all([ready(a), ready(v)]).then(() => {
+      if (previewRef.current !== entry) return;
+      try {
+        a.currentTime = startAt;
+        v.currentTime = startAt;
+      } catch {
+        /* ignore */
+      }
+      a.play().catch(() => undefined);
+      if (pct > 0) v.play().catch(() => undefined);
+    });
+    entry.timer = window.setTimeout(() => {
+      if (previewRef.current === entry) stopPreview();
+    }, 7000);
+  };
 
   const saveToken = async () => {
     const t = token.trim();
@@ -100,6 +210,53 @@ export function SettingsTab({ dash }: { dash: Dash }) {
           <a className="btn-text" href={tvUrl(settings.room)} target="_blank" rel="noreferrer">
             Ouvrir la TV <Icon name="chevronRight" size={16} />
           </a>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <h3 className="settings-title">
+          Voix guide <span className="badge badge-accent">{shownPct} %</span>
+        </h3>
+        <p className="settings-text">
+          Mélange la voix du chanteur derrière l'instrumental sur la TV, pour aider ceux qui ont un peu de mal. À 0 %, tu n'entends que
+          l'instrumental (comme avant). À 10 %, la voix est entendue doucement en arrière-plan. Le réglage est commun à tous les téléphones de
+          la soirée et s'applique tout de suite, même au milieu d'une chanson.
+        </p>
+        <div className="guide-row">
+          <Icon name="mic" size={18} />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={shownPct}
+            onChange={(e) => onGuide(Number(e.target.value))}
+            aria-label="Niveau de la voix guide en pourcentage"
+          />
+          <span className="guide-val">{shownPct} %</span>
+        </div>
+        <div className="guide-scale">
+          <span>0 % · instrumental seul</span>
+          <span>100 % · voix à fond</span>
+        </div>
+        {current && !currentHasVocals ? (
+          <p className="settings-hint">
+            « {current.title} » n'a pas de piste voix : la jauge ne change rien pour cette chanson (les chansons reconstruites depuis YouTube
+            Music ont une voix guide).
+          </p>
+        ) : null}
+        {!current && !anyVocalsSong && !dash.libraryLoading ? (
+          <p className="settings-hint">
+            Aucune chanson de la bibliothèque n'a encore de piste voix. Reconstruis la bibliothèque depuis YouTube Music pour les obtenir.
+          </p>
+        ) : null}
+        <div className="settings-actions">
+          <button type="button" className="btn btn-ghost btn-small" onClick={togglePreview}>
+            <Icon name={previewing ? 'pause' : 'play'} size={16} /> {previewing ? 'Arrêter l’essai' : 'Écouter un essai'}
+          </button>
+          <button type="button" className="btn-text" onClick={() => onGuide(0)} disabled={shownPct === 0}>
+            Remettre à 0 %
+          </button>
         </div>
       </section>
 

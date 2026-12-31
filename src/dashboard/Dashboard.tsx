@@ -214,6 +214,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
       addedAt: Date.now(),
       hasLyrics: song.hasLyrics,
       hasWordSync: song.hasWordSync,
+      hasVocals: song.hasVocals,
     }),
     [myName],
   );

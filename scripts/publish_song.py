@@ -39,6 +39,19 @@ def main():
     mp3 = OUT / f"{song_id}.mp3"
     if not mp3.exists():
         raise SystemExit("MP3 manquant dans " + str(OUT))
+    # Piste voix guide (facultative) : publiée avec la chanson sous <id>.vocals.mp3
+    vocals = OUT / f"{song_id}.vocals.mp3"
+    if meta.get("hasVocals") and not vocals.exists():
+        raise SystemExit("Piste voix annoncée mais absente de " + str(OUT))
+    assets = [mp3] + ([vocals] if vocals.exists() else [])
+    if vocals.exists():
+        meta["hasVocals"] = True
+        meta["vocalsFile"] = f"{song_id}.vocals.mp3"
+        meta["vocalsSizeBytes"] = vocals.stat().st_size
+    else:
+        meta["hasVocals"] = False
+        meta.pop("vocalsFile", None)
+        meta.pop("vocalsSizeBytes", None)
 
     env = dict(os.environ)
     env.setdefault("GH_TOKEN", os.environ.get("GITHUB_TOKEN", ""))
@@ -52,15 +65,16 @@ def main():
              "--latest=false"],
             check=False, env=env,
         )
-    for attempt in range(4):
-        up = subprocess.run(["gh", "release", "upload", "library", str(mp3), "--repo", REPO, "--clobber"],
-                            text=True, capture_output=True, env=env)
-        if up.returncode == 0:
-            break
-        print(up.stderr[-500:], file=sys.stderr, flush=True)
-        time.sleep(4 + attempt * 3)
-    else:
-        raise SystemExit("Échec de l'envoi du MP3 vers la release")
+    for asset in assets:
+        for attempt in range(4):
+            up = subprocess.run(["gh", "release", "upload", "library", str(asset), "--repo", REPO, "--clobber"],
+                                text=True, capture_output=True, env=env)
+            if up.returncode == 0:
+                break
+            print(up.stderr[-500:], file=sys.stderr, flush=True)
+            time.sleep(4 + attempt * 3)
+        else:
+            raise SystemExit(f"Échec de l'envoi de {asset.name} vers la release")
 
     # 2. Index + paroles dans le dépôt (avec réessais en cas de course entre jobs)
     (LIB / "lyrics").mkdir(parents=True, exist_ok=True)

@@ -23,6 +23,11 @@ export function audioUrl(songId: string): string {
   return `${RELEASE_BASE}/${encodeURIComponent(songId)}.mp3`;
 }
 
+/** Piste voix guide (voix isolée par Demucs), même durée et même départ que l'instrumental. */
+export function vocalsUrl(songId: string): string {
+  return `${RELEASE_BASE}/${encodeURIComponent(songId)}.vocals.mp3`;
+}
+
 export function lyricsUrl(songId: string): string {
   return `${LIBRARY_BASE}/lyrics/${encodeURIComponent(songId)}.json`;
 }

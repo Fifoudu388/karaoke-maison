@@ -32,13 +32,22 @@ Les autres personnes de la famille font pareil avec leur téléphone (même code
 ### Dans le Dashboard
 - **File d'attente** : ajouter, réordonner (↑ ↓), retirer (✕), **Chanter maintenant** (⚡), **Vider**, Demande en préparation. Onglet **Historique** : les chansons déjà passées, avec un bouton pour les remettre dans la file.
 - **Chercher** : recherche instantanée dans toute la bibliothèque (titre ou artiste), tri par titre / artiste / récent, boutons ⚡ (chanter maintenant), + (ajouter), ♥ (favori), playlist.
-- **Ajouter une chanson** (encadré violet en haut de la recherche) : demande une nouvelle chanson (artiste + titre, ou un lien YouTube / SoundCloud). La voix est retirée automatiquement, puis la chanson rejoint la bibliothèque et la file.
+- **Ajouter une chanson** (encadré violet en haut de la recherche) : demande une nouvelle chanson (artiste + titre, ou un lien YouTube / SoundCloud). La voix est retirée automatiquement (elle est gardée à part comme **voix guide** réglable), puis la chanson rejoint la bibliothèque et la file.
 - **Favoris**, **Playlists** (créer, renommer, supprimer, ajouter les chansons une par une ou « Tout ajouter » à la file).
 - **Soirée** : QR code et code à partager, lien à copier.
-- **Réglages** : prénom, code de la soirée, jeton GitHub (facultatif, voir plus bas), test d'un son, conseils TV.
+- **Réglages** : prénom, code de la soirée, **jauge « Voix guide »** (0 à 100 %, avec un bouton d'essai), jeton GitHub (facultatif, voir plus bas), conseils TV.
+
+### Voix guide : aider ceux qui ont un peu de mal
+Chaque chanson récente a **deux pistes** : l'instrumental et la voix du chanteur isolée par Demucs (la « voix guide »). Sur la TV, les deux pistes sont lues **en même temps**, au même départ, et la voix est dosée par la jauge **Voix guide** :
+- **Réglages → Voix guide** sur n'importe quel téléphone : une jauge de **0 à 100 %** (0 par défaut = instrumental seul, comme avant ; 10 % = la voix s'entend doucement derrière ; 100 % = voix à fond). Le pourcentage s'affiche à côté de la jauge.
+- Le dosage tient compte du **volume de la TV** : à 10 % avec le volume à 50 %, la voix est à 5 % du maximum. Il s'applique **tout de suite**, même au milieu d'une chanson ou de la soirée.
+- Le réglage est **partagé** : celui qui bouge la jauge met la TV à jour, et tous les autres téléphones de la soirée voient la nouvelle valeur. Il reste mémorisé sur la TV et sur le téléphone.
+- **Écouter un essai** joue 7 secondes de l'instrumental et de la voix, au niveau choisi, directement sur le téléphone (si une chanson avec voix guide est dans la bibliothèque).
+- Une chanson **sans piste voix** (les anciennes, importées avant cette version) reste lisible normalement : la jauge ne fait simplement rien pour elle, sans erreur. La TV l'indique dans les Réglages : « « titre » n'a pas de piste voix ».
+- Pour obtenir la piste voix sur les 24 chansons existantes : lancer **Actions → Reconstruire depuis YouTube Music** (le workflow republie l'instrumental **et** la voix). Les nouvelles chansons préparées avec le jeton ou **Ajouter une chanson** ont la voix guide automatiquement.
 
 ### Sur l'écran TV
-- Pendant une chanson : le titre et l'artiste en haut, le prénom du chanteur, les **paroles mot à mot** (le mot en cours s'allume, la ligne suivante est annoncée), la barre de progression, et en bas à droite **la chanson suivante**. Fond animé aux couleurs de la chanson.
+- Pendant une chanson : le titre et l'artiste en haut, le prénom du chanteur, les **paroles mot à mot** (le mot en cours s'allume, la ligne suivante est annoncée), la barre de progression, et en bas à droite **la chanson suivante**. Fond animé aux couleurs de la chanson. La voix guide (si présente) est jouée en même temps que l'instrumental, calée sur le même temps ; le reste de l'écran ne change pas.
 - Quand la file est vide : QR code + code de la soirée pour que les téléphones rejoignent.
 - Sans paroles synchronisées : l'instrumental défile avec le titre (ou les paroles seules si la source n'a que le texte).
 
@@ -49,9 +58,9 @@ Les autres personnes de la famille font pareil avec leur téléphone (même code
 On ne lit pas YouTube en direct (les pubs s'incrusteraient). Chaque chanson est fabriquée **une seule fois** par GitHub Actions (gratuit) :
 
 1. **Source audio : YouTube Music / YouTube en priorité.** Avec le secret `YT_COOKIES` (cookies d'un navigateur connecté à YouTube, voir § 3), la recherche interroge le catalogue **YouTube Music**, récupère pour chaque candidat l'artiste, l'album, le titre et la durée, puis choisit la **version studio officielle** : chaîne « Artiste - Topic » ou chaîne officielle de l'artiste, titre et artiste exacts, durée cohérente avec les paroles. Les remix, lives, reprises (covers), karaokés, instrumentaux, versions ralenties/accélérées, nightcore, 8D, réactions et vidéos « paroles » de tiers sont écartés. **Dès que `YT_COOKIES` est renseigné, YouTube est la seule source** : aucun repli SoundCloud silencieux ; si YouTube refuse, la demande passe en erreur avec un message clair (cookies expirés ou vidéo introuvable). Sans cookies, YouTube est tenté puis, s'il est bloqué, un **repli SoundCloud très strict** est possible : titre et artiste exacts, durée à ±3 secondes de la durée attendue, aucun mot interdit (remix, live, cover, sped up, nightcore, karaoké, instrumental, paroles…). Si rien ne correspond exactement, la demande échoue avec un message qui demande d'ajouter `YT_COOKIES`. Une URL SoundCloud/YouTube fournie à la main est aussi acceptée.
-2. **Séparation voix / instrumental** avec **Demucs** (modèle `htdemucs`) : on garde l'instrumental.
+2. **Séparation voix / instrumental** avec **Demucs** (modèle `htdemucs`) : on garde l'instrumental **et** la piste voix (voix guide, encodée à part en MP3 128 kbit/s ; elle a exactement la même durée et le même départ que l'instrumental).
 3. **Paroles synchronisées** depuis **LRCLIB** (gratuit, sans compte). Si LRCLIB fournit le mot-à-mot, on l'utilise tel quel ; sinon les mots sont estimés à partir des horaires de chaque ligne ; sinon les paroles texte simple ; sinon rien.
-4. **Publication** : le MP3 est stocké dans la release GitHub `library`, les paroles dans `library/lyrics/`, et la chanson est ajoutée à `library/index.json`. L'application n'a pas besoin d'être reconstruite pour voir la nouvelle chanson.
+4. **Publication** : l'instrumental (`<id>.mp3`) et la voix guide (`<id>.vocals.mp3`) sont stockés dans la release GitHub `library`, les paroles dans `library/lyrics/`, et la chanson est ajoutée à `library/index.json` (champ `hasVocals` = `true` quand la voix guide existe). L'application n'a pas besoin d'être reconstruite pour voir la nouvelle chanson.
 
 Tout est stocké dans ce dépôt public :
 - `library/index.json` : la liste des chansons disponibles.
@@ -107,7 +116,7 @@ Tant qu'aucun secret `YT_COOKIES` n'est configuré, l'application tente quand m�
 Une fois le secret `YT_COOKIES` en place :
 1. Onglet **Actions** du dépôt → **Reconstruire depuis YouTube Music** → **Run workflow**.
 2. Laisse `start` à `0` et `count` à `0` pour refaire les 24 chansons d'un coup (environ 30 à 45 minutes), ou découpe en lots : `start` `0` `count` `6`, puis `6`, `12`, `18` (chaque lot prend 8 à 12 minutes). Tu peux aussi viser des titres précis avec le champ `ids` (ex. `toto-africa,indochine-laventurier`).
-3. Chaque chanson reconstruite remplace l'ancien MP3 (même identifiant, mêmes paroles si elles collent à la nouvelle durée), est reprise dans `library/index.json` (champ `source` = `YouTube Music`, avec le titre et la chaîne d'origine), et son état est écrit dans `library/status/<id>.json`. Un échec n'arrête pas le lot : il est listé à la fin et marqué `error`.
+3. Chaque chanson reconstruite remplace l'ancien MP3 (même identifiant, mêmes paroles si elles collent à la nouvelle durée), republie **l'instrumental et la voix guide** (`<id>.vocals.mp3`, champ `hasVocals` dans `library/index.json`), est reprise dans `library/index.json` (champ `source` = `YouTube Music`, avec le titre et la chaîne d'origine), et son état est écrit dans `library/status/<id>.json`. Un échec n'arrête pas le lot : il est listé à la fin et marqué `error`.
 4. La bibliothèque se met à jour toute seule côté application : recharge simplement la page du téléphone. « Africa » devient alors la version studio de Toto (≈ 4 min 55) au lieu du remix SoundCloud.
 
 ---
@@ -120,7 +129,7 @@ Une fois le secret `YT_COOKIES` en place :
 - **Reconstruction depuis YouTube Music (l'étape importante)** : ajoute d'abord le secret `YT_COOKIES` (§ 3), puis lance **Actions → Reconstruire depuis YouTube Music**. Les 24 chansons existantes (dont « Africa », qui était un remix SoundCloud) sont remplacées par les versions studio officielles de YouTube Music, avec les mêmes identifiants. Vérifie ensuite sur le téléphone que « Africa » dure bien ≈ 4 min 55, puis contrôle 3 ou 4 autres titres (le champ `source` de `library/index.json` indique `YouTube Music`).
 - **Lecture audio et mot-à-mot** : la bibliothèque contient 24 classiques prêts à chanter (17 en mot-à-mot exact, 7 en paroles ligne par ligne avec mot-à-mot estimé). Lance une chanson depuis le téléphone et vérifie sur la TV que le son sort, que les paroles défilent en rythme et que le chanteur s'affiche.
 - **Ajout d'une nouvelle chanson** : demande par exemple « Goldman – Quand la musique est bonne » depuis le téléphone avec le jeton GitHub (voir § 3) et vérifie qu'elle se prépare puis se lance toute seule (2 à 8 minutes). Le journal (onglet Actions) doit indiquer la version retenue (chaîne « Artiste - Topic », durée).
-- **Ajout d'une nouvelle chanson** : demande par exemple « Goldman – Quand la musique est bonne » depuis le téléphone avec le jeton GitHub (voir § 3) et vérifie qu'elle se prépare puis se lance toute seule (2 à 6 minutes).
+- **Voix guide sur la TV Samsung** : après la reconstruction depuis YouTube Music (ou avec une nouvelle chanson), lance une chanson avec voix guide, ouvre **Réglages → Voix guide** sur le téléphone et mets par exemple 10 %. Vérifie que la voix s'entend doucement derrière l'instrumental sur la TV, qu'elle est bien calée sur le même temps (pas d'écho ni de décalage), que 0 % redonne l'instrumental seul, et qu'une chanson sans voix guide se lit sans erreur. Vérifie aussi qu'un deuxième téléphone voit la même valeur quand tu bouges la jauge, et que le son de la TV reste synchronisé après une pause puis reprise (bouton lecture/pause du téléphone).
 - **Veille** : le navigateur de la TV peut se mettre en veille ; garde la page ouverte pendant la soirée.
 
 ## 5. Limites connues
@@ -130,16 +139,17 @@ Une fois le secret `YT_COOKIES` en place :
 - **Anciennes chansons** : les 24 chansons importées avant le passage à YouTube Music restent celles d'origine (SoundCloud) tant que le workflow **Reconstruire depuis YouTube Music** n'a pas tourné avec des cookies valides.
 - **Paroles** : issues de LRCLIB, parfois absentes, incomplètes, mal calées ou approximatives. Le mot-à-mot est exact quand LRCLIB le fournit, sinon il est **estimé** à partir des horaires de ligne (répartition proportionnelle à la longueur des mots) : c'est fluide et agréable, mais pas au centième de seconde.
 - **Délai de préparation** : chaque nouvelle chanson prend 2 à 6 minutes (téléchargement + Demucs + envoi). Pas de lecture immédiate d'une chanson inconnue.
-- **Pas de voix guide** : seul l'instrumental est conservé, la TV ne chante pas à ta place.
+- **Voix guide** : c'est la voix isolée par Demucs, pas l'enregistrement original complet : sur certains titres elle contient des chœurs ou des résidus d'instruments, et à 100 % le rendu est moins fidèle qu'un vrai duo. À 0 %, rien ne change par rapport à avant (instrumental seul). Les chansons importées avant cette version n'ont pas de piste voix tant qu'elles n'ont pas été reconstruites (**Actions → Reconstruire depuis YouTube Music**) ; la jauge ne fait alors rien pour elles, sans erreur.
 - **File d'attente partagée par la soirée** : l'état vit sur la TV. Si la TV est fermée, la file et la soirée s'arrêtent ; le Dashboard affiche « TV hors ligne ». Rouvrir la TV avec la même soirée (même code tant que le navigateur se souvient de la soirée) suffit.
 - **Serveurs MQTT publics** : gratuits et sans compte, donc parfois un peu lents (une commande met en général moins d'une seconde) et sans garantie de disponibilité. Deux serveurs sont utilisés en parallèle pour limiter le risque.
-- **Stockage** : les MP3 sont dans la release `library` (environ 3 à 5 Mo par chanson). GitHub gratuit convient pour des centaines de chansons ; au-delà, il faudra un autre stockage.
+- **Stockage** : les MP3 sont dans la release `library` : l'instrumental (`<id>.mp3`, environ 3 à 5 Mo) et la voix guide (`<id>.vocals.mp3`, environ 1 Mo). GitHub gratuit convient pour des centaines de chansons ; au-delà, il faudra un autre stockage.
 - **Droits des œuvres** : les fichiers téléchargés restent dans un dépôt public. Pour un usage familial privé, le plus simple est de garder le dépôt privé (Settings → General → Change visibility → Private : GitHub Pages reste public, mais la bibliothèque et les MP3 deviennent privés, l'application ne pourra plus les lire sans adaptation).
 
 ## 6. Dépannage
 
 - **« TV hors ligne » sur le téléphone** : la TV a mis la page en pause ou perdu Internet. Recharge la page TV (`#/tv`), le code de la soirée est normalement le même.
 - **Pas de son sur la TV** : appuie sur **Démarrer** sur la page TV (le navigateur exige un geste), vérifie le volume de la TV et celui du lecteur du téléphone.
+- **La voix guide ne s'entend pas** : vérifie que la jauge **Réglages → Voix guide** est au-dessus de 0 % et que le volume de la TV n'est pas à zéro (la voix est à « volume TV × pourcentage »). Si la chanson est une ancienne sans piste voix, les Réglages l'indiquent : il faut reconstruire la bibliothèque depuis YouTube Music pour obtenir la voix guide.
 - **La chanson demandée reste « en attente »** : aucun appareil administrateur n'est ouvert (voir § 3, jeton GitHub), ou il faut lancer **Ajouter une chanson** dans Actions.
 - **La chanson demandée passe en erreur** : le message affiché sur le téléphone dit généralement quoi faire. S'il parle de `YT_COOKIES` ou de cookies expirés : refais l'export `cookies.txt` et remplace le secret (§ 3). S'il dit qu'aucune version ne correspond : ouvre l'onglet **Actions** du dépôt et lis le run *Ajouter une chanson* (étape « Préparer la chanson » : les candidats et les raisons de rejet y sont listés), puis **Réessayer** depuis le téléphone, ou donne un lien YouTube précis dans le champ requête.
 - **« Africa » est encore un remix** : le secret `YT_COOKIES` n'était pas encore en place lors de l'import. Lance **Actions → Reconstruire depuis YouTube Music** (voir § 3).

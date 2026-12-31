@@ -7,6 +7,8 @@ export type Song = {
   lyricsFile?: string;
   hasLyrics?: boolean;
   hasWordSync?: boolean;
+  hasVocals?: boolean;
+  vocalsFile?: string;
   source?: string;
   sourceUrl?: string;
   addedAt?: string;
@@ -30,6 +32,7 @@ export type QueueItem = {
   addedAt: number;
   hasLyrics?: boolean;
   hasWordSync?: boolean;
+  hasVocals?: boolean;
 };
 
 export type HistoryItem = {
@@ -69,6 +72,8 @@ export type KaraokeState = {
   position: number;
   duration: number;
   volume: number;
+  /** Niveau de la voix guide, de 0 (instrumental seul) à 1 (voix seule au volume de la TV). */
+  guide: number;
   history: HistoryItem[];
   pending: PendingItem[];
   error?: string | null;
