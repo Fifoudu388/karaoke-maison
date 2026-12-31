@@ -1,21 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:36:21Z",
+  "updatedAt": "2026-12-31T19:36:26Z",
   "songs": [
-    {
-      "id": "indochine-laventurier",
-      "title": "L'aventurier",
-      "artist": "Indochine",
-      "duration": 246.13,
-      "audioFile": "indochine-laventurier.mp3",
-      "lyricsFile": "indochine-laventurier.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/djgetdown/laventurier",
-      "addedAt": "2026-12-31T19:31:26Z",
-      "sizeBytes": 5908986
-    },
     {
       "id": "clara-luciani-la-grenade",
       "title": "La grenade",
@@ -43,6 +29,20 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
+    },
+    {
+      "id": "indochine-laventurier",
+      "title": "L'aventurier",
+      "artist": "Indochine",
+      "duration": 246.13,
+      "audioFile": "indochine-laventurier.mp3",
+      "lyricsFile": "indochine-laventurier.json",
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "Soundcloud",
+      "sourceUrl": "https://soundcloud.com/djgetdown/laventurier",
+      "addedAt": "2026-12-31T19:36:10Z",
+      "sizeBytes": 5908986
     },
     {
       "id": "cloclo-comme-dhabitude",
