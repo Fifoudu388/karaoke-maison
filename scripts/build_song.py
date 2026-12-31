@@ -56,7 +56,11 @@ def run(cmd, timeout=None, check=True, cwd=None):
     if p.stderr and p.stderr.strip():
         print(p.stderr[-2500:], file=sys.stderr, flush=True)
     if check and p.returncode != 0:
-        raise RuntimeError("commande échouée (%s) : %s" % (p.returncode, " ".join(str(c) for c in cmd[:4])))
+        tail = ""
+        if p.stderr and p.stderr.strip():
+            lines = [l.strip() for l in p.stderr.strip().splitlines() if l.strip()]
+            tail = " — " + " | ".join(lines[-2:])[:260]
+        raise RuntimeError("commande échouée (%s) : %s%s" % (p.returncode, " ".join(str(c) for c in cmd[:4]), tail))
     return p
 
 
