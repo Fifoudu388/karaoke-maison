@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:19:52Z",
+  "updatedAt": "2026-12-31T21:23:06Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "goldman-je-te-donne",
-      "title": "Je te donne",
-      "artist": "Jean-Jacques Goldman",
-      "duration": 255.2,
-      "audioFile": "goldman-je-te-donne.mp3",
-      "lyricsFile": "goldman-je-te-donne.json",
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/thibautsendu5un/jean-jacques-goldman-je-te-donne",
-      "addedAt": "2026-12-31T19:42:24Z",
-      "sizeBytes": 6126543
     },
     {
       "id": "aya-nakamura-djadja",
@@ -392,6 +378,25 @@
       "sizeBytes": 8628671,
       "vocalsFile": "queen-bohemian-rhapsody.vocals.mp3",
       "vocalsSizeBytes": 5752483
+    },
+    {
+      "id": "goldman-je-te-donne",
+      "title": "Je te donne",
+      "artist": "Jean-Jacques Goldman",
+      "duration": 265.49,
+      "audioFile": "goldman-je-te-donne.mp3",
+      "lyricsFile": "goldman-je-te-donne.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Jean Jacques Goldman, Michael Jones - Je te donne",
+      "sourceChannel": "FrenchHype",
+      "sourceUrl": "https://www.youtube.com/watch?v=rIWoExE8FhA",
+      "addedAt": "2026-12-31T21:22:58Z",
+      "sizeBytes": 6373581,
+      "vocalsFile": "goldman-je-te-donne.vocals.mp3",
+      "vocalsSizeBytes": 4249093
     }
   ]
 }
