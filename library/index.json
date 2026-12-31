@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:56:19Z",
+  "updatedAt": "2026-12-31T22:21:30Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -72,25 +72,6 @@
       "sizeBytes": 5591779,
       "vocalsFile": "indochine-laventurier.vocals.mp3",
       "vocalsSizeBytes": 3727888
-    },
-    {
-      "id": "cloclo-comme-dhabitude",
-      "title": "Comme d'habitude",
-      "artist": "Claude François",
-      "duration": 249.77,
-      "audioFile": "cloclo-comme-dhabitude.mp3",
-      "lyricsFile": "cloclo-comme-dhabitude.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "YouTube",
-      "sourceTitle": "Claude François - Comme d'habitude",
-      "sourceChannel": "Malabar Merlin",
-      "sourceUrl": "https://www.youtube.com/watch?v=kJl2ICLpj00",
-      "addedAt": "2026-12-31T20:57:28Z",
-      "sizeBytes": 5996182,
-      "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
-      "vocalsSizeBytes": 3997499
     },
     {
       "id": "armanet-le-dernier-jour-du-disco",
@@ -452,6 +433,25 @@
       "sizeBytes": 8668180,
       "vocalsFile": "sardou-les-lacs-du-connemara.vocals.mp3",
       "vocalsSizeBytes": 5778826
+    },
+    {
+      "id": "cloclo-comme-dhabitude",
+      "title": "Comme d'habitude",
+      "artist": "Claude François",
+      "duration": 249.77,
+      "audioFile": "cloclo-comme-dhabitude.mp3",
+      "lyricsFile": "cloclo-comme-dhabitude.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube",
+      "sourceTitle": "Claude François - Comme d'habitude",
+      "sourceChannel": "Malabar Merlin",
+      "sourceUrl": "https://www.youtube.com/watch?v=kJl2ICLpj00",
+      "addedAt": "2026-12-31T22:21:16Z",
+      "sizeBytes": 5996182,
+      "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
+      "vocalsSizeBytes": 3997499
     }
   ]
 }
