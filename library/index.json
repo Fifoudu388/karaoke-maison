@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T22:21:30Z",
+  "updatedAt": "2026-12-31T22:25:10Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -264,25 +264,6 @@
       "vocalsSizeBytes": 2627015
     },
     {
-      "id": "abba-dancing-queen",
-      "title": "Dancing Queen",
-      "artist": "ABBA",
-      "duration": 200.27,
-      "audioFile": "abba-dancing-queen.mp3",
-      "lyricsFile": "abba-dancing-queen.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "YouTube Music",
-      "sourceTitle": "Dancing Queen",
-      "sourceChannel": "Abbamania - Topic",
-      "sourceUrl": "https://www.youtube.com/watch?v=1TMy_lA_iwQ",
-      "addedAt": "2026-12-31T21:30:27Z",
-      "sizeBytes": 4808101,
-      "vocalsFile": "abba-dancing-queen.vocals.mp3",
-      "vocalsSizeBytes": 3205435
-    },
-    {
       "id": "aznavour-emmenez-moi",
       "title": "Emmenez-moi",
       "artist": "Charles Aznavour",
@@ -452,6 +433,25 @@
       "sizeBytes": 5996182,
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
       "vocalsSizeBytes": 3997499
+    },
+    {
+      "id": "abba-dancing-queen",
+      "title": "Dancing Queen",
+      "artist": "ABBA",
+      "duration": 245.89,
+      "audioFile": "abba-dancing-queen.mp3",
+      "lyricsFile": "abba-dancing-queen.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Dancing queen",
+      "sourceChannel": "ABBA World Revival - Topic",
+      "sourceUrl": "https://www.youtube.com/watch?v=rk1_XmwUhio",
+      "addedAt": "2026-12-31T22:24:57Z",
+      "sizeBytes": 5903363,
+      "vocalsFile": "abba-dancing-queen.vocals.mp3",
+      "vocalsSizeBytes": 3935609
     }
   ]
 }
