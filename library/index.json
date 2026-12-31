@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T21:48:34Z",
+  "updatedAt": "2026-12-31T21:51:46Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -15,20 +15,6 @@
       "sourceUrl": "https://soundcloud.com/d-lires-macabres/tryo-lhymne-de-nos-campagnes",
       "addedAt": "2026-12-31T19:36:09Z",
       "sizeBytes": 5764170
-    },
-    {
-      "id": "partenaire-particulier-partenaire-particulier",
-      "title": "Partenaire particulier",
-      "artist": "Partenaire Particulier",
-      "duration": 248.04,
-      "audioFile": "partenaire-particulier-partenaire-particulier.mp3",
-      "lyricsFile": "partenaire-particulier-partenaire-particulier.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/user01-219078553/partenaire-particulier",
-      "addedAt": "2026-12-31T19:51:31Z",
-      "sizeBytes": 5954775
     },
     {
       "id": "sardou-les-lacs-du-connemara",
@@ -442,6 +428,25 @@
       "sizeBytes": 4429466,
       "vocalsFile": "louise-attaque-jtemmene-au-vent.vocals.mp3",
       "vocalsSizeBytes": 2953023
+    },
+    {
+      "id": "partenaire-particulier-partenaire-particulier",
+      "title": "Partenaire particulier",
+      "artist": "Partenaire Particulier",
+      "duration": 240.83,
+      "audioFile": "partenaire-particulier-partenaire-particulier.mp3",
+      "lyricsFile": "partenaire-particulier-partenaire-particulier.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube Music",
+      "sourceTitle": "Partenaire particulier",
+      "sourceChannel": "Groove Boys - Topic",
+      "sourceUrl": "https://www.youtube.com/watch?v=kW0ZLbi7P0o",
+      "addedAt": "2026-12-31T21:51:35Z",
+      "sizeBytes": 5781764,
+      "vocalsFile": "partenaire-particulier-partenaire-particulier.vocals.mp3",
+      "vocalsSizeBytes": 3854552
     }
   ]
 }
