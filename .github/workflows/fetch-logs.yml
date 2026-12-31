@@ -20,7 +20,7 @@ jobs:
         run: |
           gh run view 53051738828 --repo Fifoudu388/karaoke-maison --log > /tmp/run.log || true
           wc -l /tmp/run.log > diag.txt || true
-          grep -nE "=====|YouTube Music|rejeté|candidat|VERSION_OFFICIELLE|À FOURNIR|Paroles|Téléchargement|Lien fourni|Aucune|cookies|LRCLIB|métadonnées|Chaîne|chaîne" /tmp/run.log | tail -500 >> diag.txt || true
+          grep -F "Reconstruire les instrumentaux et les paroles" /tmp/run.log | grep -vF "##[group]" | grep -vF "##[endgroup]" | tail -350 >> diag.txt || true
           git add diag.txt
-          git -c user.name="Bibliothèque karaoké" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Diagnostic sélection YouTube Music" || true
+          git -c user.name="Bibliothèque karaoké" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Diagnostic sélection YouTube Music 2" || true
           git push origin HEAD:main
