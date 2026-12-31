@@ -12,13 +12,13 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Lire le journal du job
+      - name: Extraire et enregistrer le journal
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: Fifoudu388/karaoke-maison
@@ -27,4 +27,7 @@ jobs:
         run: |
           gh run view "$RUN_ID" --job "$JOB_ID" --log > /tmp/job.log || true
           wc -l /tmp/job.log
-          tail -n 55 /tmp/job.log | cut -c1-1000
+          grep -aE "cookies=|^.*Test PO token.*(Name:|Version:|Location:|CLIENT=|=====|pot:bgutil|PO Token|GVS|ERROR|Sign in|not a bot|storyboard|Only images|Requested format|No video formats|player_client|Downloading.*(client|player API)|https?://|lignes=|FIN)" /tmp/job.log | sed -E 's/^Test PO token\t[^\t]*\t//' | cut -c1-500 > report.txt || true
+          wc -l report.txt
+          B64=$(base64 -w0 report.txt)
+          gh api --method PUT "repos/${GH_REPO}/contents/diag-report.txt" -f message="Diag temporaire" -f content="$B64" -f branch=main >/dev/null
