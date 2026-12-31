@@ -1,6 +1,5 @@
 {
   "id": "abba-dancing-queen",
-  "updatedAt": "2026-12-31T23:22:08Z",
-  "status": "error",
-  "message": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (ABBA - Topic), à reconstruire après renouvellement du secret"
+  "updatedAt": "2026-12-31T23:30:11Z",
+  "status": "building"
 }
