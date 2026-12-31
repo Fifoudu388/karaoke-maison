@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T19:52:42Z",
+  "updatedAt": "2026-12-31T20:46:15Z",
   "songs": [
     {
       "id": "clara-luciani-la-grenade",
@@ -255,20 +255,6 @@
       "sizeBytes": 4015630
     },
     {
-      "id": "toto-africa",
-      "title": "Africa",
-      "artist": "Toto",
-      "duration": 300.12,
-      "audioFile": "toto-africa.mp3",
-      "lyricsFile": "toto-africa.json",
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "Soundcloud",
-      "sourceUrl": "https://soundcloud.com/ferlo_argentina/toto-africa-fernando-lopez-pina-remix",
-      "addedAt": "2026-12-31T19:48:28Z",
-      "sizeBytes": 7204230
-    },
-    {
       "id": "hallyday-allumer-le-feu",
       "title": "Allumer le feu",
       "artist": "Johnny Hallyday",
@@ -337,6 +323,25 @@
       "sourceUrl": "https://soundcloud.com/antonin-lopez-313125997/parodie-les-lacs-du-connemara",
       "addedAt": "2026-12-31T19:52:27Z",
       "sizeBytes": 8420515
+    },
+    {
+      "id": "toto-africa",
+      "title": "Africa",
+      "artist": "Toto",
+      "duration": 295.89,
+      "audioFile": "toto-africa.mp3",
+      "lyricsFile": "toto-africa.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube Music",
+      "sourceTitle": "Africa",
+      "sourceChannel": "TOTO",
+      "sourceUrl": "https://www.youtube.com/watch?v=QAo_Ycocl1E",
+      "addedAt": "2026-12-31T20:45:54Z",
+      "sizeBytes": 7103317,
+      "vocalsFile": "toto-africa.vocals.mp3",
+      "vocalsSizeBytes": 4735576
     }
   ]
 }
