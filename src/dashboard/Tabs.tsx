@@ -254,7 +254,7 @@ export function SearchTab({ dash }: { dash: Dash }) {
         </span>
         <span className="add-banner-text">
           <strong>{q.trim() ? `Ajouter « ${q.trim() } »` : 'Ajouter une chanson'}</strong>
-          <small>Depuis YouTube ou SoundCloud · voix retirée automatiquement</small>
+          <small>Depuis YouTube Music (versions officielles) · voix retirée automatiquement</small>
         </span>
         <Icon name="chevronRight" size={20} />
       </button>

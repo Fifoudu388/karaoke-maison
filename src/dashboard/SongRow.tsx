@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, toast } from '../lib/ui';
-import { formatTime, isYoutubeUrl, anyUrl } from '../lib/util';
+import { formatTime, anyUrl } from '../lib/util';
 import type { Song } from '../lib/types';
 import type { NewSongRequest } from './shared';
 
@@ -135,11 +135,8 @@ export function AddSongModal({
     let t = title.trim();
     let q = '';
     if (linkIsUrl) {
-      q = t; // le champ Titre contient l'URL
-      if (isYoutubeUrl(t) && !a && !title) t = '';
-      if (!a && !t) {
-        // URL seule : le titre sera rempli par la préparation
-      }
+      q = link.trim() || t; // le champ Titre (ou le lien prérempli) contient l'URL
+      if (anyUrl(q)) t = ''; // le titre et l'artiste réels seront lus dans la vidéo
     } else {
       q = [a, t].filter(Boolean).join(' ');
     }
@@ -177,7 +174,7 @@ export function AddSongModal({
           </label>
 
           <label className="field">
-            <span className="field-label">Titre <span className="field-hint">ou lien YouTube / SoundCloud</span></span>
+            <span className="field-label">Titre <span className="field-hint">ou lien YouTube Music / YouTube</span></span>
             <div className="field-input">
               <Icon name={linkIsUrl ? 'link' : 'music'} size={18} />
               <input

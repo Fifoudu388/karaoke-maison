@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Écrit library/status/<id>.json dans le dépôt pour suivre la préparation d'une chanson.
 
-Modes : building, auto (publishing si out/meta.json existe, sinon error), publishing, ready, error.
+Modes : building, auto (publishing si out/meta.json existe, sinon error), publishing, ready, a_fournir, error.
 Ne fait jamais échouer le job.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ def upsert_status(song_id: str, payload: dict) -> bool:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", required=True, choices=["building", "auto", "publishing", "ready", "error"])
+    ap.add_argument("--mode", required=True, choices=["building", "auto", "publishing", "ready", "a_fournir", "error"])
     ap.add_argument("--message", default="")
     a = ap.parse_args()
     song_id = os.environ.get("SONG_ID", "").strip()
@@ -78,7 +78,7 @@ def main() -> None:
             payload["message"] = read_error()
     else:
         payload["status"] = a.mode
-        if a.mode == "error":
+        if a.mode in ("error", "a_fournir"):
             payload["message"] = a.message or read_error()
     try:
         ok = upsert_status(song_id, payload)

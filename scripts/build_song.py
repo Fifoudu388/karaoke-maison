@@ -5,18 +5,19 @@
   1. Cherche les paroles synchronisées sur LRCLIB (et la durée attendue), avec
      repli sur l'API gratuite lrc.red (mot-à-mot ou ligne par ligne) quand
      LRCLIB n'a pas de mot-à-mot qui colle à la durée de l'audio.
-  2. Télécharge l'audio : YouTube Music / YouTube en priorité (yt-dlp, avec les
-     cookies du secret YT_COOKIES s'ils sont fournis). Repli SoundCloud très
-     filtré (titre, artiste, durée exacte, aucun mot interdit) uniquement si
-     aucun cookie n'est configuré. Dès que les cookies sont là, YouTube est la
-     seule source : pas de repli silencieux.
+  2. Télécharge l'audio uniquement dans le catalogue YouTube Music (yt-dlp,
+     avec les cookies du secret YT_COOKIES s'ils sont fournis) : chaîne
+     officielle de l'artiste, label ou chaîne « Artiste - Topic », titre exact
+     et durée studio cohérente. Aucun repli sur YouTube classique, SoundCloud
+     ou un upload de fan. Un lien YouTube Music / YouTube fourni à la main est
+     prioritaire et reconstruit exactement cette vidéo, sans recherche.
   3. Sépare la voix avec Demucs (htdemucs), garde l'instrumental en MP3 et
      la piste voix (voix guide réglable sur la TV) en out/<id>.vocals.mp3.
   4. Écrit out/<id>.mp3, out/<id>.vocals.mp3 (si voix), out/<id>.json (paroles)
      et out/meta.json.
 
 Variables d'environnement : SONG_ID, TITLE, ARTIST, QUERY, OUT_DIR (défaut « out »),
-SOURCE_MODE (« auto » par défaut, ou « youtube » pour interdire SoundCloud).
+SOURCE_MODE (« auto » par défaut, ou « youtube » : conservé pour compatibilité).
 """
 from __future__ import annotations
 
@@ -588,6 +589,8 @@ BAD_WORDS = (
     "archive", "ina", "victoires de la musique", "top of the pops", "topop", "taratata",
     "champs elysees", "vivement dimanche", "forest national", "traduction", "turce",
     "çeviri", "ceviri", "sub español", "subtitulado", "reaction video", "karaoke version",
+    "film", "movie", "soundtrack", "bande originale", "original motion picture",
+    "comédie musicale", "comedie musicale", "mamma mia", "cinema", "cinéma",
 )
 _BAD_RE = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(w) for w in BAD_WORDS) + r")(?![a-z0-9])")
 # Mots en plus, interdits uniquement pour SoundCloud (vidéos « paroles » tierces, DJ…).
@@ -624,19 +627,93 @@ def _str_list(v) -> str:
     return str(v or "")
 
 
+# Écart maximal toléré entre la durée LRCLIB et la version studio officielle.
+YOUTUBE_STUDIO_MAX_DIFF = 5.0
+_CHANNEL_OFFICIAL_SUFFIXES = (
+    "officiel", "officielle", "official", "topic", "musique", "music",
+    "le groupe", "tv", "vevo", "chaine", "chain", "officiel tv", "officielle tv",
+)
+_TITLE_ALLOWED_WORDS = {
+    "audio", "officiel", "officielle", "official", "video", "clip", "lyrics",
+    "paroles", "parole", "remastered", "remaster", "remasterise", "remasterisee",
+    "hd", "hq", "version", "single", "album", "original", "originale", "stereo", "mono",
+}
+
+
+def _channel_matches_artist(channel: str, artist: str, label: str = "") -> bool:
+    """Vrai si la chaîne est la chaîne officielle de l'artiste, son label ou « Artiste - Topic ».
+
+    Les suffixes de chaîne officielle sont retirés, puis le nom doit être exactement
+    celui de l'artiste demandé (ou du label). Le nom d'artiste renvoyé par la vidéo
+    candidate n'est jamais utilisé : « ABBA World Revival - Topic », « Abbamania - Topic »,
+    « Groove Boys - Topic » ou « Meryl Streep - Topic » sont donc refusés pour ABBA,
+    Partenaire Particulier, etc.
+    """
+    ch = norm(channel)
+    if not ch:
+        return False
+    core = ch
+    changed = True
+    while changed:
+        changed = False
+        for suf in sorted(_CHANNEL_OFFICIAL_SUFFIXES, key=len, reverse=True):
+            if core.endswith(" " + suf) and len(core) > len(suf) + 1:
+                core = core[: -(len(suf) + 1)].strip()
+                changed = True
+                break
+    targets = set()
+    if norm(artist):
+        targets.add(norm(artist))
+    for part in re.split(r"[,;&/]", _str_list(label)):
+        if norm(part):
+            targets.add(norm(part))
+    return core in targets
+
+
+def _title_matches(raw: str, track_meta: str, artist: str, title: str) -> bool:
+    """Titre strictement identique, en tolérant le préfixe artiste et les mentions officielles."""
+    nt = norm(title)
+    at = norm(artist)
+    if not nt:
+        return False
+    for source in (track_meta, raw):
+        cand = clean_title(source or "")
+        if not cand:
+            continue
+        if cand == nt:
+            return True
+        s = cand
+        if at and s.startswith(at + " "):
+            s = s[len(at) + 1:].strip()
+            if s == nt:
+                return True
+        toks = s.split()
+        while toks and toks[0] in _TITLE_ALLOWED_WORDS:
+            toks.pop(0)
+        while toks and toks[-1] in _TITLE_ALLOWED_WORDS:
+            toks.pop()
+        if " ".join(toks) == nt:
+            return True
+    return False
+
+
 def score_candidate(c: dict, title: str, artist: str, expected: float | None) -> float | None:
-    """Note un candidat YouTube (0-200). Renvoie None s'il ne convient pas."""
+    """Note un candidat YouTube Music officiel. Renvoie None s'il ne convient pas."""
     raw = c.get("title") or ""
     requested = f"{artist} {title}"
     bad = _has_bad(raw, requested)
     if bad:
         log(f"  rejeté (mot interdit « {bad} ») : {raw[:80]}")
         return None
+    if not c.get("from_music"):
+        log(f"  rejeté (hors catalogue YouTube Music) : {raw[:80]}")
+        return None
 
     channel = c.get("channel") or c.get("uploader") or ""
     artist_meta = _str_list(c.get("artist")) or _str_list(c.get("artists")) or _str_list(c.get("creator"))
-    track_meta = c.get("track") or ""
-    album_meta = c.get("album") or ""
+    label_meta = _str_list(c.get("label") or c.get("record_label") or "")
+    track_meta = _str_list(c.get("track") or "")
+    album_meta = _str_list(c.get("album") or "")
     dur = c.get("duration")
     if dur is not None:
         try:
@@ -646,31 +723,25 @@ def score_candidate(c: dict, title: str, artist: str, expected: float | None) ->
 
     nt = norm(title)
     at = norm(artist)
-    ct = clean_title(raw)
     hay_title = norm(f"{raw} {track_meta}")
     hay_artist = norm(f"{channel} {artist_meta}")
 
+    # --- Chaîne officielle uniquement ---
+    if not _channel_matches_artist(channel, artist, label_meta):
+        log(f"  rejeté (chaîne non officielle « {channel[:45]} ») : {raw[:70]}")
+        return None
+
     score = 0.0
-    # --- Titre ---
-    title_ok = False
-    if track_meta and nt and norm(track_meta) == nt:
-        score += 48
-        title_ok = True
-    elif nt and ct == nt:
-        score += 42
-        title_ok = True
-    elif nt and nt in ct:
-        score += 32
-        title_ok = True
-    elif nt and len(ct) >= 4 and ct in nt:
-        score += 30
-        title_ok = True
-    elif nt and words_in(nt, hay_title):
-        score += 20
-        title_ok = True
-    if not title_ok:
+    # --- Titre strict (refuse 2019, version longue, etc.) ---
+    if not _title_matches(raw, track_meta, artist, title):
         log(f"  rejeté (titre différent) : {raw[:80]}")
         return None
+    if track_meta and nt and norm(track_meta) == nt:
+        score += 48
+    elif clean_title(raw) == nt or (at and clean_title(raw) == f"{at} {nt}"):
+        score += 42
+    else:
+        score += 34
 
     # --- Artiste ---
     artist_ok = False
@@ -684,9 +755,6 @@ def score_candidate(c: dict, title: str, artist: str, expected: float | None) ->
         elif words_in(at, hay_artist):
             score += 20
             artist_ok = True
-        elif at in hay_title or words_in(at, norm(raw)):
-            score += 10
-            artist_ok = True
         elif artist_meta and (at in norm(artist_meta) or norm(artist_meta) in at):
             score += 15
             artist_ok = True
@@ -694,38 +762,23 @@ def score_candidate(c: dict, title: str, artist: str, expected: float | None) ->
         log(f"  rejeté (artiste différent) : {raw[:80]} — {channel[:40]}")
         return None
 
-    # --- Durée ---
-    # La version officielle du catalogue YouTube Music (artiste + album + titre
-    # exacts, chaîne « Artiste - Topic ») reste acceptée même si la durée LRCLIB
-    # diffère (LRCLIB mélange parfois des versions live) : les paroles seront
-    # recalées sur la durée réelle de l'audio. Pour les autres candidats, la
-    # durée doit coller de près, sinon on refuse.
+    # --- Durée : la version doit coller à la version studio attendue ---
     ch_norm = norm(channel)
-    official_music = bool(c.get("from_music")) and (
-        ch_norm.endswith(" topic")
-        or (at and artist_meta and norm(artist_meta) == at)
-    )
     if expected:
         if dur is None:
+            log(f"  rejeté (durée inconnue) : {raw[:80]}")
             return None
         d = abs(dur - float(expected))
-        if d <= 2.5:
-            score += 48
-        elif d <= 5:
-            score += 40
-        elif d <= 8:
-            score += 28
-        elif d <= 12:
-            score += 10
-        elif d <= 18:
-            score -= 10
-        elif official_music and d <= 75:
-            score -= 4
-        else:
+        if d > YOUTUBE_STUDIO_MAX_DIFF:
             log(f"  rejeté (durée {dur:.0f}s au lieu de {expected:.0f}s) : {raw[:80]}")
             return None
-    elif dur is not None:
+        score += 48 if d <= 2.5 else 38
+    else:
+        if dur is None:
+            log(f"  rejeté (durée inconnue) : {raw[:80]}")
+            return None
         if dur < 75 or dur > 480:
+            log(f"  rejeté (durée {dur:.0f}s hors norme) : {raw[:80]}")
             return None
         score += 6
 
@@ -747,11 +800,6 @@ def score_candidate(c: dict, title: str, artist: str, expected: float | None) ->
     low_raw = raw.lower()
     if "lyrics" in low_raw or "paroles" in low_raw or "parole" in low_raw:
         score -= 18
-    third_party = not c.get("from_music") and not ch_norm.endswith(" topic") and not (
-        at and re.search(r"(?<![a-z0-9])" + re.escape(at) + r"(?![a-z0-9])", ch_norm)
-    )
-    if third_party and not c.get("channel_is_verified"):
-        score -= 12
     views = c.get("view_count")
     if isinstance(views, (int, float)) and views > 0:
         score += min(10.0, math.log10(views) * 1.0)
@@ -795,101 +843,103 @@ def yt_video_meta(video_id: str, cookies: str | None) -> dict | None:
     return data
 
 
-def select_youtube(title: str, artist: str, expected: float | None, cookies: str | None) -> dict | None:
-    """Choisit la meilleure version studio sur YouTube Music / YouTube.
+_SELECTION_REASON = "Version studio officielle introuvable dans le catalogue YouTube Music"
 
-    1. Recherche YouTube Music (catalogue officiel) : les premiers titres sont
-       enrichis (artiste, album, durée) puis notés.
-    2. Recherche YouTube classique (titres, chaînes, durées) en complément.
+
+def select_youtube(title: str, artist: str, expected: float | None, cookies: str | None) -> dict | None:
+    """Choisit la version studio officielle uniquement dans le catalogue YouTube Music.
+
+    La chaîne doit être celle de l'artiste, son label ou « Artiste - Topic ».
+    Les uploads de fans, compilations, reprises, remixes, lives, versions film
+    et vidéos « paroles » tierces sont refusés. Sans version officielle qui
+    colle à la durée studio, aucun repli n'est tenté (pas de YouTube classique,
+    pas de SoundCloud).
     """
+    global _SELECTION_REASON
     text = " ".join(x for x in (artist, title) if x).strip()
     if not text:
+        _SELECTION_REASON = "Titre et artiste absents : impossible de chercher dans YouTube Music"
         return None
+    queries = [text]
+    alt = f"{title} {artist}".strip()
+    if alt and alt != text:
+        queries.append(alt)
     cands: list[tuple[float, dict]] = []
+    seen_ids: set[str] = set()
+    any_song = False
 
-    # 1) YouTube Music
-    try:
-        entries = yt_flat_search(f"https://music.youtube.com/search?q={urllib.parse.quote(text)}", cookies)
-    except Exception as e:  # noqa: BLE001
-        log("Recherche YouTube Music échouée:", str(e)[:120])
-        entries = []
-    songs = [e for e in entries if e.get("ie_key") == "Youtube" and e.get("id")]
-    log(f"YouTube Music : {len(songs)} chanson(s) trouvée(s) pour « {text} »")
-    fetched = 0
-    for rank, e in enumerate(songs):
-        if fetched >= 5:
+    for qi, q in enumerate(queries):
+        if cands:
             break
-        raw_title = e.get("title") or ""
-        # On évite de perdre du temps sur les versions manifestement hors sujet.
-        if _has_bad(raw_title, f"{artist} {title}"):
-            log(f"  YouTube Music ignoré : {raw_title[:80]}")
-            continue
-        meta = yt_video_meta(e["id"], cookies) if cookies else None
-        fetched += 1
-        cand = {
-            "id": e["id"],
-            "title": raw_title,
-            "duration": None,
-            "channel": "",
-            "from_music": True,
-            "url": f"https://www.youtube.com/watch?v={e['id']}",
-            "rank": rank,
-        }
-        if meta:
-            cand.update({
-                "title": meta.get("title") or raw_title,
-                "duration": meta.get("duration"),
-                "channel": meta.get("channel") or meta.get("uploader") or "",
-                "uploader": meta.get("uploader") or "",
-                "artist": meta.get("artist") or meta.get("artists") or meta.get("creator") or "",
-                "track": meta.get("track") or "",
-                "album": meta.get("album") or "",
-                "channel_is_verified": meta.get("channel_is_verified"),
-                "view_count": meta.get("view_count"),
-            })
-        else:
-            # Pas de métadonnées (pas de cookies ou échec) : titre seul, on ne pourra pas noter la durée.
-            cand["duration"] = None
-        sc = score_candidate(cand, title, artist, expected)
-        if sc is not None:
-            sc += max(0.0, 12.0 - 2.0 * rank)
-            cands.append((sc, cand))
-
-    # 2) Recherche YouTube classique (sans téléchargement)
-    try:
-        yt_entries = yt_flat_search(f"ytsearch15:{text}", cookies)
-    except Exception as e:  # noqa: BLE001
-        log("Recherche YouTube échouée:", str(e)[:120])
-        yt_entries = []
-    for rank, e in enumerate(yt_entries):
-        if not e.get("id"):
-            continue
-        cand = {
-            "id": e["id"],
-            "title": e.get("title") or "",
-            "duration": e.get("duration"),
-            "channel": e.get("channel") or e.get("uploader") or "",
-            "uploader": e.get("uploader") or "",
-            "channel_is_verified": e.get("channel_is_verified"),
-            "view_count": e.get("view_count"),
-            "from_music": False,
-            "url": f"https://www.youtube.com/watch?v={e['id']}",
-            "rank": rank,
-        }
-        sc = score_candidate(cand, title, artist, expected)
-        if sc is not None:
-            sc += max(0.0, 10.0 - 1.5 * rank)
-            cands.append((sc, cand))
+        try:
+            entries = yt_flat_search(f"https://music.youtube.com/search?q={urllib.parse.quote(q)}", cookies)
+        except Exception as e:  # noqa: BLE001
+            log("Recherche YouTube Music échouée:", str(e)[:120])
+            entries = []
+        songs = [e for e in entries if e.get("ie_key") == "Youtube" and e.get("id")]
+        any_song = any_song or bool(songs)
+        log(f"YouTube Music (essai {qi + 1}) : {len(songs)} chanson(s) pour « {q} »")
+        fetched = 0
+        for rank, e in enumerate(songs):
+            vid = e["id"]
+            if vid in seen_ids:
+                continue
+            if fetched >= 8:
+                break
+            seen_ids.add(vid)
+            raw_title = e.get("title") or ""
+            if _has_bad(raw_title, f"{artist} {title}"):
+                log(f"  YouTube Music ignoré (mot interdit) : {raw_title[:80]}")
+                continue
+            meta = yt_video_meta(vid, cookies) if cookies else None
+            fetched += 1
+            cand = {
+                "id": vid,
+                "title": raw_title,
+                "duration": None,
+                "channel": "",
+                "from_music": True,
+                "url": f"https://www.youtube.com/watch?v={vid}",
+                "rank": rank,
+            }
+            if meta:
+                cand.update({
+                    "title": meta.get("title") or raw_title,
+                    "duration": meta.get("duration"),
+                    "channel": meta.get("channel") or meta.get("uploader") or "",
+                    "uploader": meta.get("uploader") or "",
+                    "artist": meta.get("artist") or meta.get("artists") or meta.get("creator") or "",
+                    "artists": meta.get("artists") or "",
+                    "track": meta.get("track") or "",
+                    "album": meta.get("album") or "",
+                    "label": meta.get("label") or meta.get("record_label") or "",
+                    "channel_is_verified": meta.get("channel_is_verified"),
+                    "view_count": meta.get("view_count"),
+                })
+            else:
+                log(f"  métadonnées indisponibles pour {vid} : {raw_title[:70]}")
+            sc = score_candidate(cand, title, artist, expected)
+            if sc is not None:
+                sc += max(0.0, 12.0 - 2.0 * rank)
+                cands.append((sc, cand))
 
     if not cands:
-        log("Aucun candidat YouTube ne correspond (titre, artiste, durée).")
+        if not any_song:
+            _SELECTION_REASON = "Pas trouvé dans le catalogue YouTube Music"
+        else:
+            _SELECTION_REASON = (
+                "Aucune version studio officielle dans YouTube Music "
+                "(chaîne non officielle, titre différent ou durée introuvable)"
+            )
+        log(f"VERSION_OFFICIELLE_INTROUVABLE|{_SELECTION_REASON}")
         return None
     cands.sort(key=lambda x: -x[0])
     for sc, c in cands[:5]:
-        log(f"  candidat YouTube {sc:.0f} pts | {c.get('duration')}s | {c.get('channel')} | {c.get('title')[:70]} | {c['url']}")
+        log(f"  candidat YouTube Music officiel {sc:.0f} pts | {c.get('duration')}s | {c.get('channel')} | {c.get('title')[:70]} | {c['url']}")
     best = cands[0][1]
     if cands[0][0] < 55:
-        log("Meilleur candidat YouTube trop faible, ignoré.")
+        _SELECTION_REASON = "Version officielle YouTube Music trop éloignée de la version studio"
+        log(f"VERSION_OFFICIELLE_INTROUVABLE|{_SELECTION_REASON}")
         return None
     return best
 
@@ -1016,56 +1066,39 @@ def download_audio(title: str, artist: str, query: str, expected: float | None) 
         )
     source_mode = (os.environ.get("SOURCE_MODE") or "auto").strip().lower()
     is_url = query.startswith("http://") or query.startswith("https://")
-    search_text = " ".join(x for x in (artist, title) if x).strip() or query
     log(f"Source audio : cookies YouTube={'oui' if cookies_ok else 'non'}, mode={source_mode}, durée attendue={expected}")
 
-    # 1) URL fournie qui n'est pas YouTube (SoundCloud, Bandcamp, Dailymotion…)
-    if is_url and not is_youtube_url(query):
+    # 1) Lien fourni à la main : prioritaire, on reconstruit exactement cette vidéo.
+    if is_url and is_youtube_url(query):
+        label = "YouTube Music" if "music.youtube.com" in query.lower() else "YouTube"
+        log(f"Lien fourni prioritaire ({label}), sans recherche automatique : {query}")
+        if try_yt_dlp(query, cookies if cookies_ok else None):
+            return label
+        raise RuntimeError(
+            "Le lien YouTube fourni n'a pas pu être téléchargé (lien invalide, privé ou supprimé) : " + query
+        )
+    if is_url:
+        log(f"Lien fourni prioritaire : {query}")
         if try_yt_dlp(query, cookies if cookies_ok else None):
             return "URL fournie"
-        if cookies_ok or source_mode == "youtube":
-            raise RuntimeError(
-                "L'URL fournie n'a pas pu être téléchargée (lien invalide, privé ou supprimé)."
-            )
+        raise RuntimeError(
+            "L'URL fournie n'a pas pu être téléchargée (lien invalide, privé ou supprimé)."
+        )
 
-    # 2) YouTube Music / YouTube (source principale)
-    chosen = None
-    if title or artist:
-        chosen = select_youtube(title, artist, expected, cookies if cookies_ok else None)
-    elif is_url:
-        chosen = {"url": query, "from_music": False, "title": query, "duration": None, "channel": "", "id": ""}
+    # 2) Catalogue YouTube Music uniquement (version studio officielle).
+    chosen = select_youtube(title, artist, expected, cookies if cookies_ok else None)
     if chosen:
         label = "YouTube Music" if chosen.get("from_music") else "YouTube"
         log(f"Téléchargement {label} : {chosen.get('title', '')[:80]} ({chosen.get('duration')}s) {chosen['url']}")
         if try_yt_dlp(chosen["url"], cookies if cookies_ok else None):
             return label
-        log(f"Échec du téléchargement {label} pour le candidat retenu.")
-    if is_url and chosen is None:
-        if try_yt_dlp(query, cookies if cookies_ok else None):
-            return "YouTube"
-
-    # 3) Cookies fournis : YouTube est la seule source, aucun repli silencieux.
-    if cookies_ok:
         raise RuntimeError(
-            "YouTube n'a pas pu fournir cette chanson même avec le secret YT_COOKIES "
-            "(cookies expirés ou invalides, ou vidéo indisponible). "
-            "Exporte de nouveau cookies.txt depuis ton navigateur et remplace le secret YT_COOKIES, puis réessaie."
-        )
-    if source_mode == "youtube":
-        raise RuntimeError(
-            "Aucune source YouTube valable trouvée pour cette chanson. "
-            "Vérifie le titre et l'artiste, ou ajoute le secret YT_COOKIES (cookies.txt) puis relance."
+            "La version officielle YouTube Music a été trouvée mais le téléchargement a échoué "
+            "(cookies expirés ou vidéo indisponible) : " + str(chosen.get("url"))
         )
 
-    # 4) Repli SoundCloud strict (uniquement sans cookies)
-    log("YouTube indisponible sans cookies : tentative de repli SoundCloud (filtrage strict).")
-    if try_soundcloud_strict(title, artist, expected):
-        return "SoundCloud (repli strict)"
-    raise RuntimeError(
-        "YouTube demande une connexion depuis les serveurs GitHub (pas de secret YT_COOKIES), "
-        "et aucune version SoundCloud ne correspond exactement (titre, artiste et durée). "
-        "Ajoute le secret YT_COOKIES avec un cookies.txt exporté depuis ton navigateur, puis relance."
-    )
+    # 3) Aucune version officielle : pas de repli sur un upload de fan ni SoundCloud.
+    raise RuntimeError(f"VERSION_OFFICIELLE_INTROUVABLE|{_SELECTION_REASON}")
 
 
 # ----------------------------------------------------------------------------
