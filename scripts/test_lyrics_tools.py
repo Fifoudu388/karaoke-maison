@@ -249,7 +249,7 @@ class RealignTests(unittest.TestCase):
             before = ((root / "library" / "index.json").read_bytes(), (root / "library" / "lyrics" / "sans-piste.json").read_bytes())
             summary = root / "summary.md"
             argv = ["realign_lyrics.py", "--root", str(root), "--titre", "Titre sans piste"]
-            with mock.patch.object(rl_script, "download_track", return_value=("", None, "piste voix absente")), mock.patch.object(
+            with mock.patch.object(rl_script, "download_url", return_value=(False, "piste voix absente (HTTP 404)")), mock.patch.object(
                 sys, "argv", argv
             ), mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(summary)}), contextlib.redirect_stdout(io.StringIO()):
                 code = rl_script.main()
@@ -257,7 +257,8 @@ class RealignTests(unittest.TestCase):
             after = ((root / "library" / "index.json").read_bytes(), (root / "library" / "lyrics" / "sans-piste.json").read_bytes())
             self.assertEqual(before, after)
             text = summary.read_text(encoding="utf-8")
-            self.assertIn("aucune piste voix ou audio exploitable", text)
+            self.assertIn("piste voix absente (HTTP 404)", text)
+            self.assertIn("piste audio (instrumental) : piste voix absente", text)
 
 
 if __name__ == "__main__":

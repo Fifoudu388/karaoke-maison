@@ -131,32 +131,32 @@ def resolve_song(songs: list[dict], query: str) -> tuple[dict | None, str]:
     return None, f"Aucun titre ne correspond à « {query.strip()} ». Titres proches : {listing}."
 
 
-def download_track(song_id: str, dest_dir: Path) -> tuple[str, Path | None, str]:
-    """Télécharge la piste voix (ou l'instrumental) déjà publiée. Ne réencode rien."""
-    candidates = [
+def track_candidates(song_id: str, dest_dir: Path) -> list[tuple[str, str, Path]]:
+    """Pistes déjà publiées à essayer, dans l'ordre : voix isolée, puis instrumental."""
+    return [
         ("piste voix", f"{AUDIO_BRANCH_BASE}/{song_id}.vocals.mp3", dest_dir / f"{song_id}.vocals.mp3"),
         ("piste audio (instrumental)", f"{AUDIO_BRANCH_BASE}/{song_id}.mp3", dest_dir / f"{song_id}.mp3"),
         ("piste audio (release)", f"{RELEASE_BASE}/{song_id}.mp3", dest_dir / f"{song_id}.release.mp3"),
     ]
-    errors = []
-    for label, url, dest in candidates:
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": bs.UA})
-            with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
-                while True:
-                    chunk = r.read(1 << 16)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-            size = dest.stat().st_size
-            if size < MIN_AUDIO_BYTES:
-                errors.append(f"{label} trop petite ({size} octets)")
-                dest.unlink(missing_ok=True)
-                continue
-            return label, dest, ""
-        except Exception as e:  # noqa: BLE001
-            errors.append(f"{label} inaccessible ({e})")
-    return "", None, " ; ".join(errors)
+
+
+def download_url(url: str, dest: Path) -> tuple[bool, str]:
+    """Télécharge une piste déjà publiée (aucun réencodage)."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": bs.UA})
+        with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+            while True:
+                chunk = r.read(1 << 16)
+                if not chunk:
+                    break
+                f.write(chunk)
+        size = dest.stat().st_size
+        if size < MIN_AUDIO_BYTES:
+            dest.unlink(missing_ok=True)
+            return False, f"fichier trop petit ({size} octets)"
+        return True, ""
+    except Exception as e:  # noqa: BLE001
+        return False, f"inaccessible ({e})"
 
 
 def source_lines_for(root: Path, song: dict) -> tuple[list[dict], dict | None, str]:
@@ -225,23 +225,32 @@ def realign_one(root: Path, song: dict, model: str, language: str, dry_run: bool
         log("  ", row["status"])
         return row, False
 
+    aligned = None
+    astats: dict = {}
+    audio_label = ""
+    attempts: list[str] = []
     with tempfile.TemporaryDirectory() as td:
-        audio_label, audio_path, audio_err = download_track(sid, Path(td))
-        if audio_path is None:
-            row["status"] = f"échec : aucune piste voix ou audio exploitable ({audio_err})"
-            log("  ", row["status"])
-            return row, False
-        log(f"  Piste utilisée : {audio_label} — alignement local avec faster-whisper (modèle {model})…")
-        aligned, astats, aerr = auto_align.align_file(
-            lines, str(audio_path), model_size=model, language=language or None
-        )
+        for label, url, dest in track_candidates(sid, Path(td)):
+            ok, derr = download_url(url, dest)
+            if not ok:
+                attempts.append(f"{label} : {derr}")
+                continue
+            log(f"  Essai sur {label} — alignement local avec faster-whisper (modèle {model})…")
+            aligned, astats, aerr = auto_align.align_file(
+                lines, str(dest), model_size=model, language=language or None
+            )
+            if aligned:
+                audio_label = label
+                break
+            reason = aerr or astats.get("reason") or "alignement incertain"
+            matched = astats.get("matched")
+            total = astats.get("lyric_words")
+            detail = f" ({matched}/{total} mots reconnus)" if matched is not None and total else ""
+            attempts.append(f"{label} : {reason}{detail}")
+            aligned = None
 
     if not aligned:
-        reason = aerr or astats.get("reason") or "alignement incertain"
-        matched = astats.get("matched")
-        total = astats.get("lyric_words")
-        detail = f" ({matched}/{total} mots reconnus)" if matched is not None and total else ""
-        row["status"] = f"échec : {reason}{detail} — piste {audio_label}"
+        row["status"] = "échec : " + (" ; ".join(attempts) or "aucune piste voix ou audio publiée")
         row["after"] = before_q
         log("  ", row["status"])
         return row, False
