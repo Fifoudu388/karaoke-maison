@@ -802,7 +802,7 @@ def derive_song_id(artist: str, title: str, existing_ids=None) -> str:
 
 
 def existing_song_ids() -> set[str]:
-    """Identifiants déjà pris dans library/index.json, les statuts et la release library."""
+    """Identifiants déjà pris dans library/index.json ou dans la release library."""
     ids: set[str] = set()
     try:
         idx = json.loads(Path("library/index.json").read_text(encoding="utf-8"))
@@ -810,12 +810,6 @@ def existing_song_ids() -> set[str]:
             sid = str(song.get("id") or "").strip()
             if sid:
                 ids.add(sid)
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        for f in Path("library/status").glob("*.json"):
-            if f.stem and not f.stem.startswith("_"):
-                ids.add(f.stem)
     except Exception:  # noqa: BLE001
         pass
     try:
