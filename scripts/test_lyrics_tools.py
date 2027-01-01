@@ -189,5 +189,76 @@ class AutoAlignTests(unittest.TestCase):
         self.assertEqual([l["text"] for l in lines], ["Ligne une", "Ligne deux"])
 
 
+class RealignTests(unittest.TestCase):
+    SONGS = [
+        {"id": "angele-balance-ton-quoi", "title": "Balance ton quoi", "artist": "Angèle"},
+        {"id": "suzane-champagne", "title": "Champagne", "artist": "Suzane"},
+        {"id": "toto-africa", "title": "Africa", "artist": "Toto"},
+        {"id": "queen-bohemian-rhapsody", "title": "Bohemian Rhapsody", "artist": "Queen"},
+    ]
+
+    def test_resolve_by_title_artist_id_case_and_accents(self):
+        import realign_lyrics as rl_script
+
+        for query in ["Balance ton quoi", "balance ton quoi", "ANGELE", "angele-balance-ton-quoi"]:
+            song, err = rl_script.resolve_song(self.SONGS, query)
+            self.assertIsNotNone(song, query + " -> " + err)
+            self.assertEqual(song["id"], "angele-balance-ton-quoi")
+        song, err = rl_script.resolve_song(self.SONGS, "Suzane")
+        self.assertEqual(song["id"], "suzane-champagne", err)
+        song, err = rl_script.resolve_song(self.SONGS, "toto africa")
+        self.assertEqual(song["id"], "toto-africa", err)
+        # Petite faute de frappe tolérée.
+        song, err = rl_script.resolve_song(self.SONGS, "Bohemian rapsody")
+        self.assertEqual(song["id"], "queen-bohemian-rhapsody", err)
+
+    def test_resolve_ambiguous_or_unknown_lists_titles(self):
+        import realign_lyrics as rl_script
+
+        song, err = rl_script.resolve_song(self.SONGS, "a")
+        self.assertIsNone(song)
+        self.assertIn("Plusieurs titres", err)
+        self.assertIn("Africa", err)
+        song, err = rl_script.resolve_song(self.SONGS, "xyzxyz")
+        self.assertIsNone(song)
+        self.assertIn("Aucun titre ne correspond", err)
+        self.assertIn("Africa", err)
+
+    def test_failed_alignment_does_not_touch_library(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest import mock
+
+        import realign_lyrics as rl_script
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "library" / "lyrics").mkdir(parents=True)
+            idx = {"version": 1, "songs": [{"id": "sans-piste", "title": "Titre sans piste", "artist": "Test", "duration": 60}]}
+            lyr = {
+                "source": "test",
+                "hasLyrics": True,
+                "hasWordSync": True,
+                "lines": [{"text": "Bonjour tout le monde", "start": 1.0, "end": 2.0, "words": []}],
+                "plain": "",
+            }
+            (root / "library" / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+            (root / "library" / "lyrics" / "sans-piste.json").write_text(json.dumps(lyr), encoding="utf-8")
+            before = ((root / "library" / "index.json").read_bytes(), (root / "library" / "lyrics" / "sans-piste.json").read_bytes())
+            summary = root / "summary.md"
+            argv = ["realign_lyrics.py", "--root", str(root), "--titre", "Titre sans piste"]
+            with mock.patch.object(rl_script, "download_track", return_value=("", None, "piste voix absente")), mock.patch.object(
+                sys, "argv", argv
+            ), mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(summary)}), contextlib.redirect_stdout(io.StringIO()):
+                code = rl_script.main()
+            self.assertEqual(code, 1)
+            after = ((root / "library" / "index.json").read_bytes(), (root / "library" / "lyrics" / "sans-piste.json").read_bytes())
+            self.assertEqual(before, after)
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("aucune piste voix ou audio exploitable", text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
