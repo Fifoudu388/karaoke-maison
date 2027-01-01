@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T11:52:58Z",
+  "updatedAt": "2027-01-01T13:46:21Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -515,6 +515,25 @@
       "sizeBytes": 4609362,
       "vocalsFile": "mauvais-djo-maladie.vocals.mp3",
       "vocalsSizeBytes": 3072942
+    },
+    {
+      "id": "bourvil-la-tactique-du-gendarme",
+      "title": "La tactique du gendarme",
+      "artist": "Bourvil",
+      "duration": 179.78,
+      "audioFile": "bourvil-la-tactique-du-gendarme.mp3",
+      "lyricsFile": "bourvil-la-tactique-du-gendarme.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube Music",
+      "sourceTitle": "Bourvil - La tactique du gendarme - Paroles (Lyrics)",
+      "sourceChannel": "bourvil",
+      "sourceUrl": "https://www.youtube.com/watch?v=ZZkinBwX2Ao",
+      "addedAt": "2027-01-01T13:45:30Z",
+      "sizeBytes": 4316594,
+      "vocalsFile": "bourvil-la-tactique-du-gendarme.vocals.mp3",
+      "vocalsSizeBytes": 2877768
     }
   ]
 }
