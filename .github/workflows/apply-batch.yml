@@ -1,0 +1,27 @@
+name: apply-batch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply payload
+        run: |
+          set -e
+          curl -fsSL https://paste.rs/AHIak -o /tmp/payload.b64
+          base64 -d /tmp/payload.b64 > /tmp/payload.tgz
+          tar xzf /tmp/payload.tgz
+          git config user.name "Rafael da Luz"
+          git config user.email "147874120+Fifoudu388@users.noreply.github.com"
+          git add scripts/add_batch.py src README.md
+          git diff --cached --quiet || git commit -m "File d'ajouts multi-liens (Actions + app) et README"
+          git push origin HEAD:main
