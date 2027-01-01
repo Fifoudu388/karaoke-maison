@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:46:40Z",
+  "updatedAt": "2027-01-01T10:51:43Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -496,25 +496,6 @@
       "sizeBytes": 5171105,
       "vocalsFile": "ozone-dragostea-din-tei.vocals.mp3",
       "vocalsSizeBytes": 3447439
-    },
-    {
-      "id": "o-zone-chanson-dne4",
-      "title": "O-Zone",
-      "artist": "Time Records",
-      "duration": 285.94,
-      "audioFile": "o-zone-chanson-dne4.mp3",
-      "lyricsFile": "o-zone-chanson-dne4.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "YouTube",
-      "sourceTitle": "O-Zone - Dragostea Din Tei [Official Video]",
-      "sourceChannel": "Time Records",
-      "sourceUrl": "https://www.youtube.com/watch?v=YnopHCL1Jk8",
-      "addedAt": "2027-01-01T10:46:16Z",
-      "sizeBytes": 6864461,
-      "vocalsFile": "o-zone-chanson-dne4.vocals.mp3",
-      "vocalsSizeBytes": 4576342
     }
   ]
 }
