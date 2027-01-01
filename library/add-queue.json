@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T14:54:27Z",
+  "updatedAt": "2027-01-01T14:54:31Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -19,12 +19,12 @@
     {
       "key": "53154721185-2",
       "createdAt": "2027-01-01T14:53:38Z",
-      "updatedAt": "2027-01-01T14:54:27Z",
+      "updatedAt": "2027-01-01T14:54:31Z",
       "batchId": "53154721185",
       "index": 2,
       "link": "https://www.youtube.com/watch?v=AAAAAAAAAAA",
-      "status": "building",
-      "message": "",
+      "status": "error",
+      "message": "Lien YouTube illisible, privé ou supprimé : La vidéo est indisponible (privée, supprimée ou bloquée dans cette région).",
       "title": "",
       "artist": "",
       "id": "",
