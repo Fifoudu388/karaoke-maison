@@ -1433,6 +1433,18 @@ def main():
             if title or artist:
                 log(f"Métadonnées du lien : {artist or '?'} — {title or '?'}")
 
+    # Identifiant : fourni à la main, sinon dérivé dès que le titre et l'artiste
+    # sont connus (métadonnées du lien), avant même le téléchargement.
+    song_id = provided_id
+    if not song_id and title and artist and title != "Sans titre" and artist != "Artiste inconnu":
+        song_id = derive_song_id(artist, title, existing_song_ids())
+        log(f"Identifiant dérivé : {song_id} ({artist} — {title})")
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / "meta.json").write_text(
+            json.dumps({"id": song_id, "title": title, "artist": artist, "status": "building"}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
     LABEL = "\\\\\\\\"
 
     # Durée attendue d'après LRCLIB (pour choisir la bonne source)
@@ -1471,8 +1483,7 @@ def main():
     if not artist:
         artist = "Artiste inconnu"
 
-    # Identifiant : fourni à la main, sinon dérivé du couple artiste-titre.
-    song_id = provided_id
+    # Identifiant : cas où le lien n'avait pas fourni le titre/l'artiste avant téléchargement.
     if not song_id:
         song_id = derive_song_id(artist, title, existing_song_ids())
         log(f"Identifiant dérivé : {song_id} ({artist} — {title})")
