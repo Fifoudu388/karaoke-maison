@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:24:43Z",
+  "updatedAt": "2027-01-01T10:42:23Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -477,6 +477,25 @@
       "sizeBytes": 4556697,
       "vocalsFile": "suzane-champagne.vocals.mp3",
       "vocalsSizeBytes": 3037831
+    },
+    {
+      "id": "ozone-dragostea-din-tei",
+      "title": "Dragostea din tei",
+      "artist": "O-Zone",
+      "duration": 215.39,
+      "audioFile": "ozone-dragostea-din-tei.mp3",
+      "lyricsFile": "ozone-dragostea-din-tei.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Dragostea din tei",
+      "sourceChannel": "Ozonetvuk",
+      "sourceUrl": "https://www.youtube.com/watch?v=f7P5Q2IIT4U",
+      "addedAt": "2027-01-01T10:42:10Z",
+      "sizeBytes": 5171105,
+      "vocalsFile": "ozone-dragostea-din-tei.vocals.mp3",
+      "vocalsSizeBytes": 3447439
     }
   ]
 }
