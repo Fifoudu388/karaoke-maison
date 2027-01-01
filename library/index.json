@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T13:46:21Z",
+  "updatedAt": "2027-01-01T13:51:38Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -534,6 +534,25 @@
       "sizeBytes": 4316594,
       "vocalsFile": "bourvil-la-tactique-du-gendarme.vocals.mp3",
       "vocalsSizeBytes": 2877768
+    },
+    {
+      "id": "keraconstantine-sommet-du-chaos",
+      "title": "Sommet du chaos",
+      "artist": "keraconstantine",
+      "duration": 89.36,
+      "audioFile": "keraconstantine-sommet-du-chaos.mp3",
+      "lyricsFile": "keraconstantine-sommet-du-chaos.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Sommet du chaos",
+      "sourceChannel": "keraconstantine",
+      "sourceUrl": "https://www.youtube.com/watch?v=_yfxda8PPDk",
+      "addedAt": "2027-01-01T13:50:58Z",
+      "sizeBytes": 2146132,
+      "vocalsFile": "keraconstantine-sommet-du-chaos.vocals.mp3",
+      "vocalsSizeBytes": 1430793
     }
   ]
 }
