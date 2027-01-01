@@ -2513,9 +2513,12 @@ input::placeholder {
 }
 
 .tv .blob {
-  /* Dégradé radial déjà doux : pas de flou GPU ni d'animation continue (Tizen fluide). */
+  /* Dégradé radial déjà doux : pas de flou GPU ni d'animation continue (Tizen et Fire TV fluides). */
   opacity: 0.48;
   pointer-events: none;
+  filter: none;
+  animation: none;
+  will-change: auto;
 }
 
 .tv .blob-1 {

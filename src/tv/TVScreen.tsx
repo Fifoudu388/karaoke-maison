@@ -109,6 +109,17 @@ function isTvFire(): boolean {
   }
 }
 
+/** Plafond mémoire de préparation à l'avance sur Fire TV : 185 Mo (Stick 1 Go), 280 Mo (Stick 4K Max / 2 Go et plus). */
+function firePrepareMaxBytes(): number {
+  try {
+    const dm = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    if (typeof dm === 'number' && isFinite(dm) && dm >= 2) return 280 * 1024 * 1024;
+  } catch {
+    /* navigateur sans deviceMemory : plafond prudent */
+  }
+  return FIRE_PREPARE_MAX_BYTES;
+}
+
 type RemoteAction = 'ok' | 'back' | 'playPause' | 'play' | 'pause' | 'stop' | 'next' | 'prev' | 'left' | 'right' | 'up' | 'down' | 'fullscreen';
 
 /** Touches de la télécommande Fire TV (Silk, Chromium Android) et Samsung/Tizen, avec les codes clavier de chaque système. */
@@ -406,6 +417,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const [lyrics, setLyrics] = useState<PreparedLyrics>(EMPTY_LYRICS);
   const [conn, setConn] = useState<ConnStatus>({ connected: 0, total: 0, brokers: [] });
   const [now, setNow] = useState(() => new Date());
+  // Paroles mot-à-mot : 10 images/s. Paroles ligne par ligne / non synchronisées : 5 images/s suffisent
+  // (la barre de progression est lissée par sa transition CSS et les lignes changent rarement).
+  const wordSyncRef = useRef(false);
+  wordSyncRef.current = lyrics.mode === 'synced' && lyrics.hasWordSync;
+  const lastTimeTickRef = useRef(0);
 
   const stateRef = useRef<KaraokeState | null>(null);
   const linkRef = useRef<RoomLink | null>(null);
@@ -1318,7 +1334,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           (vocalBufferRef.current?.buffer.duration ?? 0) * 44100 * 4;
         const durNext = Number(item.duration) || libraryRef.current.get(item.songId)?.duration || 0;
         const nextBytes = durNext * PCM_BYTES_PER_SEC;
-        if (curBytes > 0 && curBytes + nextBytes > FIRE_PREPARE_MAX_BYTES) {
+        const fireBudget = firePrepareMaxBytes();
+        if (curBytes > 0 && curBytes + nextBytes > fireBudget) {
           if (prepareDeferredRef.current !== item.songId) {
             prepareDeferredRef.current = item.songId;
             logTv(
@@ -1547,6 +1564,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   // Bibliothèque en cache (pour savoir si une chanson a une piste voix même si la file vient d'un ancien téléphone)
   useEffect(() => {
     const load = async () => {
+      if (document.hidden) return;
       try {
         const lib = await fetchLibrary();
         libraryRef.current = new Map(lib.songs.map((x) => [x.id, x]));
@@ -1555,7 +1573,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       }
     };
     load();
-    const id = window.setInterval(load, 60000);
+    const id = window.setInterval(load, 300000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -1743,9 +1761,15 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   // (ou l'abandonne si la file a changé ou si l'admin a mis la soirée en pause).
   useEffect(() => {
     if (!countdown) return;
-    const id = window.setInterval(() => {
+    let lastLeft = -1;
+    const tick = () => {
       const now = Date.now();
-      setCdNow(now);
+      const left = Math.max(0, Math.ceil((countdown.endsAt - now) / 1000));
+      // L'écran n'affiche que des secondes entières : un seul rendu par seconde au lieu de 10.
+      if (left !== lastLeft) {
+        lastLeft = left;
+        setCdNow(now);
+      }
       if (now < countdown.endsAt) return;
       const s = stateRef.current;
       countdownRef.current = null;
@@ -1755,7 +1779,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       if (!nxt || nxt.uid !== countdown.item.uid) return;
       stateRef.current = { ...s, queue: s.queue.slice(1) };
       startItem(nxt);
-    }, 100);
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
     return () => window.clearInterval(id);
   }, [countdown, startItem]);
 
@@ -1872,6 +1898,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         const el = mediaElRef.current;
         if (!el || el.paused || el.ended) return;
       } else if (!musicSourceRef.current && !(mediaElRef.current && !mediaElRef.current.paused)) return;
+      const tickNow = performance.now();
+      if (!wordSyncRef.current && tickNow - lastTimeTickRef.current < 200) return;
+      lastTimeTickRef.current = tickNow;
       const pos = Math.max(0, musicPositionRef.current());
       setTime((prev) => (Math.abs(prev - pos) > 0.07 ? pos : prev));
     }, 100);
@@ -1990,6 +2019,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const cur = s.current;
       if (!cur) {
         if (s.queue.length) prepareSongFor(s.queue[0]);
+        else if (preparedRef.current) {
+          preparedRef.current = null;
+          logTv('préparation à l’avance libérée (file vide)');
+        }
         return;
       }
       // On n'anticipe que lorsque la chanson en cours joue déjà en Web Audio (musique + voix
