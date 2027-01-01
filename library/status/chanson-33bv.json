@@ -1,5 +1,6 @@
 {
   "id": "chanson-33bv",
-  "updatedAt": "2027-01-01T20:48:51Z",
-  "status": "building"
+  "updatedAt": "2027-01-01T20:52:40Z",
+  "status": "error",
+  "message": "Téléchargement du lien YouTube fourni impossible : Erreur yt-dlp : [download] Got error: HTTPSConnection(host='rr1---sn-uphho-hqal.googlevideo.com', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable. Giving up after 10 retries — lien : https://music.youtube.com/watch?v=lH81KUVEwaE&si=HfQ-9HtKe3tk0xII&drli=1"
 }
