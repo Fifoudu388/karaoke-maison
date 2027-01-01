@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T15:17:09Z",
+  "updatedAt": "2027-01-01T15:19:45Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -591,6 +591,25 @@
       "sizeBytes": 4832560,
       "vocalsFile": "teddybear-chaussures-roses.vocals.mp3",
       "vocalsSizeBytes": 3221743
+    },
+    {
+      "id": "mauvais-djo-12",
+      "title": "12",
+      "artist": "Mauvais Djo",
+      "duration": 168.68,
+      "audioFile": "mauvais-djo-12.mp3",
+      "lyricsFile": "mauvais-djo-12.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Mauvais Djo - 12 (Clip officiel)",
+      "sourceChannel": "Mauvais djo",
+      "sourceUrl": "https://www.youtube.com/watch?v=ihRnBGjz7T8",
+      "addedAt": "2027-01-01T15:19:22Z",
+      "sizeBytes": 4050128,
+      "vocalsFile": "mauvais-djo-12.vocals.mp3",
+      "vocalsSizeBytes": 2700118
     }
   ]
 }
