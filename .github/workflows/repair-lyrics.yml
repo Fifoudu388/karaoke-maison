@@ -23,6 +23,16 @@ on:
         required: false
         default: "false"
         type: string
+      source:
+        description: "Fournisseur forcé (facultatif : lrc.red ou lrclib ; vide = ordre par défaut)"
+        required: false
+        default: ""
+        type: string
+      max_drop:
+        description: "Perte maximale de score autorisée en remplaçant, en points (facultatif ; vide = aucune limite)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -55,6 +65,8 @@ jobs:
           ALL: ${{ inputs.all }}
           AUTO_ALIGN: ${{ inputs.auto_align }}
           FORCE: ${{ inputs.force }}
+          SOURCE: ${{ inputs.source }}
+          MAX_DROP: ${{ inputs.max_drop }}
           WHISPER_MODEL: base
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
@@ -63,6 +75,8 @@ jobs:
           if [ "$ALL" = "true" ]; then ARGS="$ARGS --all"; fi
           case "$AUTO_ALIGN" in false|False|0|no|non) ARGS="$ARGS --no-auto-align";; esac
           if [ "$FORCE" = "true" ]; then ARGS="$ARGS --force"; fi
+          if [ -n "$SOURCE" ]; then ARGS="$ARGS --source $SOURCE"; fi
+          if [ -n "$MAX_DROP" ]; then ARGS="$ARGS --max-drop $MAX_DROP"; fi
           python3 scripts/repair_lyrics.py $ARGS
 
       - name: Publier les paroles réparées
