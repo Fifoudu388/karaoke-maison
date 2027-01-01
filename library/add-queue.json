@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T15:17:13Z",
+  "updatedAt": "2027-01-01T15:17:19Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -83,15 +83,15 @@
     {
       "key": "53156994872-2",
       "createdAt": "2027-01-01T15:13:19Z",
-      "updatedAt": "2027-01-01T15:17:13Z",
+      "updatedAt": "2027-01-01T15:17:19Z",
       "batchId": "53156994872",
       "index": 2,
       "link": "https://music.youtube.com/watch?v=ihRnBGjz7T8&si=j_mxqlbDkRZ19xQS&drli=1",
       "status": "building",
       "message": "",
-      "title": "",
-      "artist": "",
-      "id": "",
+      "title": "12",
+      "artist": "Mauvais Djo",
+      "id": "mauvais-djo-12",
       "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53156994872"
     }
   ]
