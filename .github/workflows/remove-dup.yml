@@ -1,0 +1,62 @@
+name: Supprimer le doublon o-zone-chanson-dne4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  supprimer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Retirer le doublon de la bibliothèque
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          dup = "o-zone-chanson-dne4"
+          p = Path("library/index.json")
+          idx = json.loads(p.read_text(encoding="utf-8"))
+          before = len(idx.get("songs") or [])
+          songs = [s for s in idx.get("songs") or [] if s.get("id") != dup]
+          assert len(songs) == before - 1, f"doublon absent ({before} chansons)"
+          idx["songs"] = songs
+          idx["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          p.write_text(json.dumps(idx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          for f in (Path("library/lyrics") / f"{dup}.json", Path("library/status") / f"{dup}.json"):
+              if f.exists():
+                  f.unlink()
+                  print("Supprimé :", f)
+              else:
+                  print("Absent :", f)
+          print("Chansons restantes :", len(songs))
+          PY
+          git config user.name "Bibliothèque karaoké"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A library
+          git commit -m "Bibliothèque : suppression du doublon o-zone-chanson-dne4"
+          git push origin HEAD:main
+      - name: Retirer la piste voix du doublon sur la branche audio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/audio-branch
+          git clone --depth 1 --branch audio --single-branch "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/audio-branch
+          cd /tmp/audio-branch
+          git config user.name "Bibliothèque karaoké"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f o-zone-chanson-dne4.vocals.mp3 ]; then
+            git rm -q o-zone-chanson-dne4.vocals.mp3
+            git commit -q -m "Audio : suppression de la piste voix du doublon o-zone-chanson-dne4"
+            git push -q origin HEAD:audio
+            echo "Piste voix du doublon supprimée de la branche audio."
+          else
+            echo "Piste voix du doublon déjà absente de la branche audio."
+          fi
