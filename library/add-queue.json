@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "updatedAt": "2027-01-01T14:53:38Z",
+  "entries": [
+    {
+      "key": "53154721185-1",
+      "createdAt": "2027-01-01T14:53:38Z",
+      "updatedAt": "2027-01-01T14:53:38Z",
+      "batchId": "53154721185",
+      "index": 1,
+      "link": "https://www.youtube.com/watch?v=ZZkinBwX2Ao",
+      "status": "waiting",
+      "message": "",
+      "title": "",
+      "artist": "",
+      "id": "",
+      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
+    },
+    {
+      "key": "53154721185-2",
+      "createdAt": "2027-01-01T14:53:38Z",
+      "updatedAt": "2027-01-01T14:53:38Z",
+      "batchId": "53154721185",
+      "index": 2,
+      "link": "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+      "status": "waiting",
+      "message": "",
+      "title": "",
+      "artist": "",
+      "id": "",
+      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
+    },
+    {
+      "key": "53154721185-3",
+      "createdAt": "2027-01-01T14:53:38Z",
+      "updatedAt": "2027-01-01T14:53:38Z",
+      "batchId": "53154721185",
+      "index": 3,
+      "link": "https://www.youtube.com/watch?v=zHzuOWK6pQI",
+      "status": "waiting",
+      "message": "",
+      "title": "",
+      "artist": "",
+      "id": "",
+      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
+    },
+    {
+      "key": "53154721185-4",
+      "createdAt": "2027-01-01T14:53:38Z",
+      "updatedAt": "2027-01-01T14:53:38Z",
+      "batchId": "53154721185",
+      "index": 4,
+      "link": "https://www.youtube.com/watch?v=zHzuOWK6pQI",
+      "status": "duplicate",
+      "message": "Doublon dans le lot (même lien que le n°3).",
+      "title": "",
+      "artist": "",
+      "id": "",
+      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
+    }
+  ]
+}
