@@ -93,6 +93,56 @@ function isTvTizen(): boolean {
   }
 }
 
+/** TV Amazon Fire TV (navigateur Silk, Chromium Android) : aucune limite Tizen, on garde le moteur standard. */
+function isTvFire(): boolean {
+  try {
+    return /Fire TV|AFT[A-Z0-9]{2,}|Silk\//i.test(navigator.userAgent || '');
+  } catch {
+    return false;
+  }
+}
+
+type RemoteAction = 'ok' | 'back' | 'playPause' | 'play' | 'pause' | 'stop' | 'next' | 'prev' | 'left' | 'right' | 'up' | 'down' | 'fullscreen';
+
+/** Touches de la télécommande Fire TV (Silk, Chromium Android) et Samsung/Tizen, avec les codes clavier de chaque système. */
+function remoteKeyAction(e: KeyboardEvent): RemoteAction | null {
+  const k = e.key || '';
+  const c = e.keyCode || 0;
+  if (k === 'Enter' || k === 'Select' || k === 'OK' || c === 13 || c === 23) return 'ok';
+  if (k === 'GoBack' || k === 'BrowserBack' || k === 'Escape' || k === 'Backspace' || c === 4 || c === 8 || c === 27 || c === 461 || c === 10009) return 'back';
+  if (k === 'MediaPlayPause' || c === 179 || c === 85 || c === 10252) return 'playPause';
+  if (k === 'MediaPlay' || c === 126 || c === 415) return 'play';
+  if (k === 'MediaPause' || c === 127 || c === 19) return 'pause';
+  if (k === 'MediaStop' || c === 178 || c === 86 || c === 413) return 'stop';
+  if (k === 'MediaTrackNext' || c === 176 || c === 87 || c === 10233) return 'next';
+  if (k === 'MediaTrackPrevious' || c === 177 || c === 88 || c === 10232) return 'prev';
+  if (k === 'ArrowLeft' || c === 37) return 'left';
+  if (k === 'ArrowRight' || c === 39) return 'right';
+  if (k === 'ArrowUp' || c === 38) return 'up';
+  if (k === 'ArrowDown' || c === 40) return 'down';
+  if (k === 'f' || k === 'F') return 'fullscreen';
+  return null;
+}
+
+/** Bascule le plein écran de la page TV (touche F ou touche « Plein écran » de Silk). */
+function toggleTvFullscreen() {
+  try {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    const active = document.fullscreenElement || doc.webkitFullscreenElement;
+    if (active) {
+      if (document.exitFullscreen) void document.exitFullscreen().catch(() => undefined);
+      else if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen();
+      return;
+    }
+    if (el.requestFullscreen) void el.requestFullscreen().catch(() => logTv('plein écran refusé par le navigateur'));
+    else if (el.webkitRequestFullscreen) void el.webkitRequestFullscreen();
+    else logTv('plein écran indisponible dans ce navigateur');
+  } catch {
+    /* plein écran facultatif */
+  }
+}
+
 const MEDIA_UNLOCK_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 const AUDIO_CACHE = 'km-audio-v2';
 /** Tizen : contexte à 44,1 kHz, le débit natif des MP3, pour éviter un rééchantillonnage coûteux au décodage.
@@ -330,6 +380,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   });
   const [diag, setDiag] = useState<TvDiag>(EMPTY_DIAG);
+  const diagOpenRef = useRef(diagOpen);
+  const remoteActionRef = useRef<(a: RemoteAction) => void>(() => undefined);
   const libraryRef = useRef<Map<string, Song>>(new Map());
   const currentUidRef = useRef<string | null>(null);
   const startedRef = useRef(false);
@@ -1670,6 +1722,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const toggleDiag = useCallback(() => {
     setDiagOpen((v) => {
       const next = !v;
+      diagOpenRef.current = next;
       try {
         localStorage.setItem(TV_DIAG_KEY, next ? '1' : '0');
       } catch {
@@ -1722,7 +1775,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
             ? 'média TV rapide (instrumental seul, jauge voix 0 %) — la voix guide passe par le même moteur Web Audio dès que la jauge monte'
             : preroll
               ? 'pré-roll média TV rapide (instrumental seul) — bascule vers le même moteur Web Audio dès que l’instrumental est prêt'
-              : `même moteur Web Audio (instrumental + voix, latence commune)${isTvTizen() ? ` · décodage mono TV ${rate || TIZEN_SAMPLE_RATE / 1000} kHz` : ' · stéréo'} · compensation manuelle ${manualMs >= 0 ? '+' : ''}${manualMs} ms`,
+              : `même moteur Web Audio (instrumental + voix, latence commune)${isTvTizen() ? ` · décodage mono TV ${rate || TIZEN_SAMPLE_RATE / 1000} kHz` : isTvFire() ? ' · Fire TV (Silk)' : ' · stéréo'} · compensation manuelle ${manualMs >= 0 ? '+' : ''}${manualMs} ms`,
         vocal:
           mode === 'media'
             ? guideLoadMsgRef.current
@@ -2195,6 +2248,80 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   };
 
+  // Télécommande TV (Fire TV / Silk et Samsung/Tizen) : D-pad, OK, lecture/pause, suivant/précédent, retour.
+  // Les commandes passent par le même chemin que celles du téléphone (pause générale et déverrouillage respectés).
+  remoteActionRef.current = (act) => {
+    const s = stateRef.current;
+    if (!s) return;
+    const cmd = (type: string, payload?: Record<string, unknown>) =>
+      applyRef.current({ id: uid('c'), ts: Date.now(), from: 'tv', type, payload: payload || {} });
+    const volume = () => clamp(stateRef.current?.volume ?? 1, 0, 1);
+    switch (act) {
+      case 'ok':
+        if (!startedRef.current) {
+          if (!stateRef.current?.pausedByAdmin) handleStart();
+        } else if (guideNeedsGestureRef.current) {
+          activateGuideFromGesture();
+        } else {
+          cmd('toggle');
+        }
+        return;
+      case 'play':
+        cmd('play');
+        return;
+      case 'pause':
+      case 'stop':
+        cmd('pause');
+        return;
+      case 'playPause':
+        cmd('toggle');
+        return;
+      case 'next':
+      case 'right':
+        cmd('next');
+        return;
+      case 'prev':
+      case 'left': {
+        const cur = stateRef.current;
+        if (cur?.current && !cur.pausedByAdmin && !countdownRef.current) startItem(cur.current);
+        return;
+      }
+      case 'up':
+        cmd('volume', { value: clamp(volume() + 0.05, 0, 1) });
+        return;
+      case 'down':
+        cmd('volume', { value: clamp(volume() - 0.05, 0, 1) });
+        return;
+      case 'back':
+        if (diagOpenRef.current) toggleDiag();
+        return;
+      case 'fullscreen':
+        toggleTvFullscreen();
+        return;
+      default:
+        return;
+    }
+  };
+
+  useEffect(() => {
+    const onRemoteKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const act = remoteKeyAction(e);
+      if (!act) return;
+      // OK sur un bouton déjà focalisé (Démarrer, Diagnostic, Activer la voix guide) : on laisse le clic natif agir.
+      if (act === 'ok' && t && (t.tagName === 'BUTTON' || t.tagName === 'A')) return;
+      // Retour : ferme le diagnostic s'il est ouvert ; sinon le navigateur / la TV garde la main (quitter, changer d'app).
+      if (act === 'back' && !diagOpenRef.current) return;
+      e.preventDefault();
+      logTv('télécommande :', act, `(touche ${e.key || e.keyCode})`);
+      remoteActionRef.current(act);
+    };
+    window.addEventListener('keydown', onRemoteKey);
+    return () => window.removeEventListener('keydown', onRemoteKey);
+  }, []);
+
   const handleEnded = () => {
     desiredPlayingRef.current = false;
     const s = stateRef.current;
@@ -2428,12 +2555,15 @@ function StartGate({ room, conn, onStart }: { room: string; conn: ConnStatus; on
         <Icon name="play" size={44} />
         <span>Démarrer</span>
       </button>
-      <p className="tv-gate-hint">Appuie sur OK (ou touche l'écran) pour activer le son de la TV.</p>
+      <p className="tv-gate-hint">Appuie sur OK de la télécommande (ou touche l'écran) pour activer le son de la TV.</p>
       <div className="tv-gate-room">
         <span className="tv-gate-label">Code de la soirée</span>
         <span className="tv-room-code">{room}</span>
       </div>
       <p className="tv-gate-foot">Le code et le QR code s'affichent ensuite pour tes téléphones.</p>
+      <p className="tv-gate-foot">
+        Télécommande : OK lecture/pause · ◀ recommencer · ▶ suivante · ▲▼ volume · F plein écran
+      </p>
       <ConnDots conn={conn} />
     </div>
   );

@@ -1,6 +1,6 @@
 # Karaoké Maison 🎤
 
-Le karaoké de la famille : **un téléphone pour choisir les chansons, la TV Samsung pour chanter**.
+Le karaoké de la famille : **un téléphone pour choisir les chansons, la TV (Samsung ou Amazon Fire TV) pour chanter**.
 Gratuit, sans compte payant, sans carte bancaire, sans publicité.
 
 - **Dashboard (téléphone, tablette, PC)** : `https://fifoudu388.github.io/karaoke-maison/`
@@ -20,6 +20,26 @@ Les deux écrans sont synchronisés en temps réel : ce que tu ajoutes ou contr�
 4. La TV affiche le **code de la soirée** (5 lettres) et un **QR code**.
 5. Bouton de la télécommande pour le plein écran (en général l'icône « écran » ou le menu du navigateur → Plein écran).
 6. Astuce : ajoute la page aux favoris du navigateur de la TV pour la retrouver chaque soirée.
+
+### Sur la Fire TV (Amazon, navigateur Silk)
+1. Ouvre le navigateur **Silk** sur la Fire TV (installé d'origine ; sinon cherche « Silk Browser » dans l'Appstore Amazon, gratuit).
+2. Dans la barre d'adresse de Silk, tape `https://fifoudu388.github.io/karaoke-maison/#/tv` puis valide avec **OK**.
+3. Appuie sur **OK** sur **Démarrer** (obligatoire : la TV a besoin d'un geste pour autoriser le son).
+4. La TV affiche le **code de la soirée** et le **QR code** : scanne-les avec les téléphones comme d'habitude.
+5. Plein écran : menu de Silk (touche menu de la télécommande) → **Plein écran**, ou touche **F** si tu utilises un clavier. La page se met à l'échelle de l'écran.
+6. Aucune application Android (APK) n'est nécessaire : la vue `#/tv` fonctionne dans un navigateur Chromium récent (Silk) sans partie spécifique à Samsung. Une APK n'apporterait que le lancement direct et le plein écran automatique.
+
+### Télécommande de la TV (Fire TV et Samsung)
+Le téléphone reste la télécommande principale (file, volume, voix guide, pause, messages). En dépannage, la télécommande de la TV pilote aussi l'écran TV :
+- **OK / Select** : Démarrer au début, puis lecture/pause (ou active « Activer la voix guide » si le bouton est affiché).
+- **◀ / touche précédente** : recommence la chanson en cours depuis le début.
+- **▶ / touche suivante** : passe à la chanson suivante.
+- **▲ / ▼** : volume + / − (par pas de 5 %).
+- **Retour / GoBack / Échap** : ferme le diagnostic s'il est ouvert ; sinon le navigateur ou la TV garde la main.
+- **touches média** (lecture/pause, lecture, pause, stop, suivant, précédent) : mêmes actions si Silk les transmet.
+- **0 ou d** : diagnostic voix guide ; **F** : plein écran.
+
+Ces touches sont reconnues par leur nom clavier (`Enter`, `GoBack`, `MediaPlayPause`, `MediaTrackNext`, `MediaTrackPrevious`, flèches…) et par les codes des télécommandes Android/Silk et Samsung/Tizen. Le téléphone et la télécommande agissent sur le même état de soirée : pause générale, verrouillage de file et commandes admin s'appliquent de la même façon.
 
 ### Sur ton iPhone (ou n'importe quel téléphone)
 1. Scanne le QR code affiché sur la TV, **ou** ouvre `https://fifoudu388.github.io/karaoke-maison/` et tape le code de la soirée.
@@ -67,6 +87,7 @@ Si un léger décalage constant restait entre la voix guide et l'instrumental su
 - **Remettre à 0 ms** annule la compensation. Le réglage est partagé et mémorisé sur la TV et sur le téléphone ; le Diagnostic TV affiche « compensation manuelle +X ms ».
 
 ### Sur l'écran TV
+- La page est prévue pour une TV Samsung ou une Fire TV (Silk) : sur Fire TV, le moteur Web Audio reste en stéréo (pas de décodage mono Tizen), le cache audio et la voix guide fonctionnent comme sur un Chromium récent.
 - Pendant une chanson : le titre et l'artiste en haut, le prénom du chanteur, les **paroles mot à mot** (le mot en cours s'allume, la ligne suivante est annoncée), la barre de progression, et en bas à droite **la chanson suivante**. Les paroles sont rechargées dès qu'une chanson est reconstruite (jamais de vieilles paroles en cache). Fond animé aux couleurs de la chanson. La voix guide (si présente) est jouée en même temps que l'instrumental, calée sur le même temps ; le reste de l'écran ne change pas.
 - Quand la file est vide : QR code + code de la soirée pour que les téléphones rejoignent.
 - Sans paroles synchronisées : l'instrumental défile avec le titre (ou les paroles seules si la source n'a que le texte).
@@ -154,6 +175,7 @@ Une fois le secret `YT_COOKIES` en place :
 ## 4. Ce qui reste à tester à la maison
 
 - **TV Samsung** : ouverture de `https://fifoudu388.github.io/karaoke-maison/#/tv` dans le navigateur de la TV, autorisation du son après **Démarrer**, plein écran, fluidité des animations et synchronisation des paroles avec le son. Les navigateurs de TV sont plus lents qu'un ordinateur : si ça saccade, la qualité audio reste la même, seules les animations ralentissent.
+- **Fire TV (Silk)** : ouverture de `https://fifoudu388.github.io/karaoke-maison/#/tv` dans Silk, **OK** sur Démarrer, plein écran, puis essai de la télécommande : OK lecture/pause, ◀ recommencer, ▶ suivante, ▲▼ volume, Retour pour fermer le diagnostic, et touches média si Silk les transmet. À vérifier sur la vraie Fire TV : le son (Web Audio en stéréo), la synchronisation des paroles et le comportement exact des touches (Silk peut renvoyer des codes différents selon la version de Fire OS).
 - **iPhone** : ouvrir l'adresse dans Safari, la mettre sur l'écran d'accueil (icône karaoké), rejoindre avec le code / QR et vérifier que la TV réagit bien en direct.
 - **Synchronisation réelle** : téléphone en 4G/5G ou Wi-Fi et TV sur le Wi-Fi de la maison (les deux passent par Internet, pas besoin d'être sur le même réseau… mais le Wi-Fi de la TV doit avoir Internet).
 - **Reconstruction depuis YouTube Music (l'étape importante)** : ajoute d'abord le secret `YT_COOKIES` (§ 3), puis lance **Actions → Reconstruire depuis YouTube Music**. Les 24 chansons existantes (dont « Africa », qui était un remix SoundCloud) sont remplacées par les versions studio officielles de YouTube Music, avec les mêmes identifiants. Vérifie ensuite sur le téléphone que « Africa » dure bien ≈ 4 min 55, puis contrôle 3 ou 4 autres titres (le champ `source` de `library/index.json` indique `YouTube Music`).

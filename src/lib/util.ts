@@ -101,6 +101,7 @@ export function savePlaylists(p: Playlist[]): void {
 
 export function deviceLabel(deviceId: string): string {
   const ua = navigator.userAgent;
+  if (/Fire TV|AFT[A-Z0-9]{2,}|Silk\//i.test(ua)) return 'Fire TV';
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';
   if (/Android/i.test(ua)) return 'Android';

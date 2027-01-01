@@ -721,7 +721,9 @@ export function PartyTab({ dash }: { dash: Dash }) {
             <Icon name="tv" size={22} />
           </div>
           <div className="info-card-title">Écran TV</div>
-          <div className="info-card-text">Sur la TV Samsung, ouvre cette adresse dans le navigateur et mets-la en plein écran :</div>
+          <div className="info-card-text">
+            Sur la TV Samsung, ou sur la Fire TV avec le navigateur <strong>Silk</strong>, ouvre cette adresse et mets-la en plein écran :
+          </div>
           <div className="party-link-row">
             <code>{tv}</code>
             <button className="btn btn-ghost btn-small" onClick={() => copy(tv, 'Lien TV copié')}>
@@ -731,6 +733,16 @@ export function PartyTab({ dash }: { dash: Dash }) {
           <a className="btn-text" href={tv} target="_blank" rel="noreferrer">
             Ouvrir l'écran TV <Icon name="chevronRight" size={16} />
           </a>
+          <div className="info-card-note">
+            <strong>Fire TV (Silk)</strong> : ouvre Silk, tape l'adresse ci-dessus, appuie sur <strong>OK</strong> pour « Démarrer », puis choisis
+            « Plein écran » dans le menu de Silk (ou touche <strong>F</strong> si ta télécommande a un clavier). Le code de la soirée et le QR code
+            s'affichent sur la TV : les téléphones restent la télécommande principale.
+          </div>
+          <div className="info-card-note">
+            <strong>Télécommande Fire TV / Samsung</strong> : OK = lecture/pause (ou Démarrer) · ◀ = recommencer la chanson · ▶ = chanson
+            suivante · ▲▼ = volume +/− · Retour = ferme le diagnostic · touches média (lecture/pause, suivant, précédent) acceptées · 0 ou d =
+            diagnostic.
+          </div>
         </div>
 
         <div className="info-card">
