@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T21:16:31Z",
+  "updatedAt": "2027-01-01T21:31:52Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -40,7 +40,7 @@
       "sizeBytes": 7103317,
       "vocalsFile": "toto-africa.vocals.mp3",
       "vocalsSizeBytes": 4735576,
-      "lyricsSource": "lrclib",
+      "lyricsSource": "lrc.red",
       "lyricsQuality": 94.5,
       "lyricsGrade": "excellent"
     },
@@ -62,8 +62,8 @@
       "sizeBytes": 4669554,
       "vocalsFile": "clara-luciani-la-grenade.vocals.mp3",
       "vocalsSizeBytes": 3113072,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 96.5,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 99.0,
       "lyricsGrade": "excellent"
     },
     {
@@ -106,8 +106,8 @@
       "sizeBytes": 4981786,
       "vocalsFile": "armanet-le-dernier-jour-du-disco.vocals.mp3",
       "vocalsSizeBytes": 3321232,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 92.9,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 96.5,
       "lyricsGrade": "excellent"
     },
     {
@@ -150,8 +150,8 @@
       "sizeBytes": 6573579,
       "vocalsFile": "telephone-un-autre-monde.vocals.mp3",
       "vocalsSizeBytes": 4382426,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 95.9,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 97.9,
       "lyricsGrade": "excellent"
     },
     {
@@ -194,8 +194,8 @@
       "sizeBytes": 5582369,
       "vocalsFile": "stromae-papaoutai.vocals.mp3",
       "vocalsSizeBytes": 3721613,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 89.2,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 97.1,
       "lyricsGrade": "excellent"
     },
     {
@@ -216,8 +216,8 @@
       "sizeBytes": 4483367,
       "vocalsFile": "piaf-la-vie-en-rose.vocals.mp3",
       "vocalsSizeBytes": 2988952,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 93.4,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 96.6,
       "lyricsGrade": "excellent"
     },
     {
@@ -304,8 +304,8 @@
       "sizeBytes": 5130358,
       "vocalsFile": "aznavour-emmenez-moi.vocals.mp3",
       "vocalsSizeBytes": 3420276,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 92.8,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 94.6,
       "lyricsGrade": "excellent"
     },
     {
@@ -348,8 +348,8 @@
       "sizeBytes": 7902683,
       "vocalsFile": "hallyday-allumer-le-feu.vocals.mp3",
       "vocalsSizeBytes": 5268493,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 92.4,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 98.6,
       "lyricsGrade": "excellent"
     },
     {
@@ -439,8 +439,8 @@
       "sizeBytes": 8668180,
       "vocalsFile": "sardou-les-lacs-du-connemara.vocals.mp3",
       "vocalsSizeBytes": 5778826,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 94.3,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 92.2,
       "lyricsGrade": "excellent"
     },
     {
@@ -483,8 +483,8 @@
       "sizeBytes": 5530961,
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
       "vocalsSizeBytes": 3687341,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 97.3,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 95.6,
       "lyricsGrade": "excellent"
     },
     {
@@ -662,9 +662,9 @@
       "sizeBytes": 4122859,
       "vocalsFile": "aya-nakamura-copines.vocals.mp3",
       "vocalsSizeBytes": 2748607,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 80.8,
-      "lyricsGrade": "bon"
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 96.0,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "teddybear-chaussures-roses",
@@ -684,9 +684,10 @@
       "sizeBytes": 4832560,
       "vocalsFile": "teddybear-chaussures-roses.vocals.mp3",
       "vocalsSizeBytes": 3221743,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 79.5,
-      "lyricsGrade": "bon"
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 88.2,
+      "lyricsGrade": "excellent",
+      "lyricsAlignedBy": "faster-whisper"
     },
     {
       "id": "mauvais-djo-12",
