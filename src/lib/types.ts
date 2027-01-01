@@ -103,6 +103,26 @@ export type TvMessage = {
   at: number;
 };
 
+/** Instantané du diagnostic TV, publié dans l'état pour que le téléphone admin le voie en direct. */
+export type TvDiag = {
+  /** Date du dernier calcul (ms). */
+  at?: number;
+  ctx: string;
+  engine: string;
+  vocal: string;
+  playback: string;
+  gain: string;
+  level: string;
+  voicePos: string;
+  latency: string;
+  corrections: string;
+  audio: string;
+  perf: string;
+  tracks: string;
+  prep: string;
+  status: string;
+};
+
 export type KaraokeState = {
   v: 1;
   rev: number;
@@ -120,6 +140,10 @@ export type KaraokeState = {
   adminPauseMessage?: string;
   /** Message envoyé par l'admin sur la TV (bandeau ou plein écran). */
   tvMessage?: TvMessage | null;
+  /** Diagnostic TV en direct (publié par la TV pour le téléphone admin). */
+  tvDiag?: TvDiag | null;
+  /** Bouton « Diagnostic » masqué sur l'écran TV (réglage administrateur, mémorisé). */
+  tvDiagHidden?: boolean;
   queue: QueueItem[];
   current: QueueItem | null;
   playing: boolean;

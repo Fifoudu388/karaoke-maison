@@ -3,7 +3,7 @@ import { APP_VERSION, DEFAULT_BROKERS, audioUrl, instrumentalCorsUrl, joinUrl, v
 import { fetchBuildStatus, fetchLibrary } from '../lib/github';
 import { loadLyrics } from '../lib/lyrics';
 import { RoomLink, type ConnStatus } from '../lib/mqtt';
-import type { Command, HistoryItem, KaraokeState, Library, PendingItem, PreparedLyrics, QueueItem, Song } from '../lib/types';
+import type { Command, HistoryItem, KaraokeState, Library, PendingItem, PreparedLyrics, QueueItem, Song, TvDiag } from '../lib/types';
 import { clamp, formatTime, hashAdminKey, makeRoomCode, moduleRoom, uid } from '../lib/util';
 import { Icon, QrCode } from '../lib/ui';
 import { LyricsView } from './LyricsView';
@@ -28,6 +28,8 @@ const EMPTY_STATE: KaraokeState = {
   pauseAtEnd: false,
   adminPauseMessage: '',
   tvMessage: null,
+  tvDiag: null,
+  tvDiagHidden: false,
   history: [],
   pending: [],
   error: null,
@@ -309,22 +311,6 @@ type PreparedSong = {
   voiceP: Promise<PrepResult>;
 };
 
-type TvDiag = {
-  ctx: string;
-  engine: string;
-  vocal: string;
-  playback: string;
-  gain: string;
-  level: string;
-  voicePos: string;
-  latency: string;
-  corrections: string;
-  audio: string;
-  perf: string;
-  tracks: string;
-  prep: string;
-  status: string;
-};
 const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', perf: '-', tracks: '-', prep: '-', status: '-' };
 
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
@@ -355,6 +341,9 @@ function loadTvState(): KaraokeState {
           pauseAtEnd: !!s.pauseAtEnd,
           adminPauseMessage: typeof s.adminPauseMessage === 'string' ? s.adminPauseMessage.slice(0, 240) : '',
           tvMessage: s.tvMessage && s.tvMessage.text ? { id: String(s.tvMessage.id || 'm'), text: String(s.tvMessage.text).slice(0, 240), mode: s.tvMessage.mode === 'fullscreen' ? 'fullscreen' : 'banner', at: Number(s.tvMessage.at) || Date.now() } : null,
+          // Le réglage « bouton Diagnostic masqué » survit à un rechargement ; le diagnostic est recalculé après démarrage.
+          tvDiagHidden: !!s.tvDiagHidden,
+          tvDiag: null,
           // Au chargement de la page TV, on retente la voix guide (utile après une mise à jour).
           guideAvailable: true,
           guideError: null,
@@ -490,6 +479,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const preparedRef = useRef<PreparedSong | null>(null);
   // Dernière chanson dont la préparation à l'avance a été différée faute de mémoire (log une seule fois).
   const prepareDeferredRef = useRef<string | null>(null);
+  // Dernier instantané de diagnostic publié dans l'état (évite de republier un état identique).
+  const lastDiagSentRef = useRef('');
 
   const saveAndSet = useCallback((next: KaraokeState) => {
     stateRef.current = next;
@@ -2037,6 +2028,15 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   }, [prepareSongFor]);
 
   // Diagnostic TV : petit bouton en bas ou touche « d » / « 0 » de la télécommande.
+  const closeDiag = useCallback(() => {
+    diagOpenRef.current = false;
+    try {
+      localStorage.setItem(TV_DIAG_KEY, '0');
+    } catch {
+      /* ignore */
+    }
+    setDiagOpen(false);
+  }, []);
   const toggleDiag = useCallback(() => {
     setDiagOpen((v) => {
       const next = !v;
@@ -2062,7 +2062,6 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   }, [toggleDiag]);
 
   useEffect(() => {
-    if (!diagOpen) return;
     const refresh = () => {
       const s = stateRef.current;
       const ctx = audioCtxRef.current;
@@ -2094,10 +2093,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return `${label} ${mb} Mo · téléch. ${t.fetchMs} ms · décodage ${t.decodeMs} ms${t.cached ? ' (cache)' : ''}${t.prepared ? ' (préparée à l’avance)' : ''}`;
       };
       const prepNow = preparedRef.current;
+      const nextQ = s?.queue?.[0];
       const prepText = prepNow
         ? `${prepNow.title} : ${prepNow.ready ? 'prête (musique + voix)' : `en cours…${prepNow.music ? ' · musique ok' : ''}${prepNow.voice ? ' · voix ok' : ''}`}`
-        : 'aucune';
-      setDiag({
+        : prepareDeferredRef.current && nextQ && prepareDeferredRef.current === nextQ.songId && nextQ.songId !== s?.current?.songId
+          ? `${nextQ.title} : préparation à l'avance différée (mémoire Fire TV)`
+          : 'aucune';
+      const snap: TvDiag = {
+        at: Date.now(),
         ctx: ctx ? `${ctx.state} · ${rate} kHz` : 'absent',
         engine:
           mode === 'media'
@@ -2129,7 +2132,19 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
           guideNeedsGesture ? ' — appui requis' : ''
         }`,
-      });
+      };
+      if (diagOpenRef.current) setDiag(snap);
+      // Publie l'instantané dans l'état TV pour que le téléphone admin le voie en direct (même canal que le reste).
+      const sig = JSON.stringify({ ...snap, at: 0 });
+      if (lastDiagSentRef.current !== sig) {
+        lastDiagSentRef.current = sig;
+        const live = stateRef.current;
+        if (live) {
+          live.tvDiag = snap;
+          live.updatedAt = Date.now();
+          linkRef.current?.publishState(live);
+        }
+      }
     };
     refresh();
     const id = window.setInterval(refresh, 1200);
@@ -2269,6 +2284,16 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         commit((d) => {
           d.queueLocked = !!p.locked;
         });
+        return;
+      }
+      case 'tvDiagHidden': {
+        if (!admin) return;
+        const hidden = !!p.hidden;
+        commit((d) => {
+          d.tvDiagHidden = hidden;
+        });
+        // Masqué : on ferme le panneau s'il était ouvert. Les touches 0 / d et F restent actives.
+        if (hidden) closeDiag();
         return;
       }
       case 'tvMessage': {
@@ -2798,9 +2823,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           ) : null}
           {started ? (
             <div className="tv-diag-zone">
-              <button type="button" className="tv-diag-toggle" onClick={toggleDiag} aria-label="Afficher ou masquer le diagnostic voix guide">
-                {diagOpen ? 'Masquer le diagnostic' : 'Diagnostic'}
-              </button>
+              {state?.tvDiagHidden ? null : (
+                <button type="button" className="tv-diag-toggle" onClick={toggleDiag} aria-label="Afficher ou masquer le diagnostic voix guide">
+                  {diagOpen ? 'Masquer le diagnostic' : 'Diagnostic'}
+                </button>
+              )}
               {diagOpen ? (
                 <div className="tv-diag" role="status">
                   <div className="tv-diag-title">Diagnostic voix guide TV</div>

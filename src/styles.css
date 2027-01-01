@@ -3574,6 +3574,26 @@ input::placeholder {
   gap: 8px;
 }
 
+.admin-diag {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.admin-diag span {
+  color: var(--accent-2);
+}
+
 .admin-now-card {
   padding: 12px;
   border-radius: 14px;

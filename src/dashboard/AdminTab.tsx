@@ -126,6 +126,8 @@ export default function AdminTab({ dash }: { dash: Dash }) {
   const lyricsOffset = normOffset(state?.lyricsOffset);
   const guideOffset = normGuideOffset(state?.guideOffset);
   const tvMessage = state?.tvMessage ?? null;
+  const tvDiag = state?.tvDiag ?? null;
+  const diagHidden = !!state?.tvDiagHidden;
 
   const setVol = (v: number) => dash.send('volume', { value: clamp(v, 0, 100) / 100 });
   const setGuide = (v: number) => dash.send('guide', { value: clamp(v, 0, 100) / 100 });
@@ -366,6 +368,57 @@ export default function AdminTab({ dash }: { dash: Dash }) {
           </div>
         ) : (
           <p className="settings-hint">Aucun message affiché sur la TV pour le moment.</p>
+        )}
+      </section>
+
+      <section className="admin-card">
+        <h3 className="settings-title">
+          <Icon name="info" size={18} /> Diagnostic de la TV
+        </h3>
+        <label className="switch-row">
+          <span>
+            <strong>Afficher le bouton « Diagnostic » sur l'écran TV</strong>
+            <small>
+              Désactive-le pour que le bouton ne gêne pas l'image. Le diagnostic reste visible ici en direct. Les touches 0 / d et F de la
+              télécommande restent actives.
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={!diagHidden}
+            onChange={(e) => {
+              const hidden = !e.target.checked;
+              dash.send('tvDiagHidden', { hidden });
+              toast(hidden ? 'Bouton Diagnostic masqué sur la TV' : 'Bouton Diagnostic affiché sur la TV', 'ok');
+            }}
+          />
+        </label>
+        {tvDiag ? (
+          <>
+            <p className="settings-hint">
+              Valeurs envoyées par la TV{tvDiag.at ? ` à ${new Date(tvDiag.at).toLocaleTimeString('fr-FR')}` : ''}.
+            </p>
+            <div className="admin-diag">
+              <div><span>Mélange :</span> {tvDiag.ctx}</div>
+              <div><span>Moteur audio :</span> {tvDiag.engine}</div>
+              <div>{tvDiag.perf}</div>
+              <div><span>Temps pistes :</span> {tvDiag.tracks}</div>
+              <div><span>Préparation :</span> {tvDiag.prep}</div>
+              <div><span>Piste voix :</span> {tvDiag.vocal}</div>
+              <div><span>Lecture voix :</span> {tvDiag.playback}</div>
+              <div><span>Gain voix :</span> {tvDiag.gain} ({tvDiag.level})</div>
+              <div><span>Écart voix / musique :</span> {tvDiag.voicePos}</div>
+              <div><span>Latence sortie :</span> {tvDiag.latency}</div>
+              <div><span>{tvDiag.corrections}</span></div>
+              <div><span>Musique :</span> {tvDiag.audio}</div>
+              <div><span>{tvDiag.status}</span></div>
+            </div>
+          </>
+        ) : (
+          <p className="settings-hint">
+            Aucun diagnostic reçu de la TV pour le moment. Recharge la page TV après la mise à jour pour qu'elle envoie son diagnostic.
+          </p>
         )}
       </section>
 
