@@ -44,6 +44,26 @@ const SILENT_WAV =
 
 const TV_DIAG_KEY = 'km.tv.diag.v1';
 
+/** Avance du départ planifié de la voix (secondes) : laisse au navigateur TV le temps de préparer la source sans retarder le départ. */
+const VOCAL_START_LEAD = 0.03;
+/** Écart (secondes) au-delà duquel on préfère un fondu croisé vers une nouvelle source plutôt qu'un réglage de vitesse. */
+const VOCAL_HARD_DRIFT = 0.45;
+
+/** Latence de sortie estimée du mélange Web Audio (secondes) : sortie audio + latence de base du contexte. */
+function outputLatencyOf(ctx: AudioContext): number {
+  const c = ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+  const out = typeof c.outputLatency === 'number' && isFinite(c.outputLatency) ? c.outputLatency : 0;
+  const base = typeof c.baseLatency === 'number' && isFinite(c.baseLatency) ? c.baseLatency : 0;
+  return Math.max(0, out > 0 ? out : base);
+}
+
+function latencyDetail(ctx: AudioContext): string {
+  const c = ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+  const out = typeof c.outputLatency === 'number' && isFinite(c.outputLatency) ? c.outputLatency : 0;
+  const base = typeof c.baseLatency === 'number' && isFinite(c.baseLatency) ? c.baseLatency : 0;
+  return `${Math.round(outputLatencyOf(ctx) * 1000)} ms (sortie ${Math.round(out * 1000)} · base ${Math.round(base * 1000)} · départ +${Math.round(VOCAL_START_LEAD * 1000)})`;
+}
+
 type TvDiag = {
   ctx: string;
   vocal: string;
@@ -51,10 +71,12 @@ type TvDiag = {
   gain: string;
   level: string;
   voicePos: string;
+  latency: string;
+  corrections: string;
   audio: string;
   status: string;
 };
-const EMPTY_DIAG: TvDiag = { ctx: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', audio: '-', status: '-' };
+const EMPTY_DIAG: TvDiag = { ctx: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', status: '-' };
 
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
 function logTv(...args: unknown[]) {
@@ -146,8 +168,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const vocalGainRef = useRef<GainNode | null>(null);
   const vocalBufferRef = useRef<{ songId: string; buffer: AudioBuffer } | null>(null);
-  const vocalSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const vocalSourceInfoRef = useRef<{ offset: number; ctxStart: number } | null>(null);
+  // Source voix unique + son gain propre (pour les fondus croisés) ; l'ancre donne la position
+  // du tampon au temps du contexte et la vitesse courante (recalage doux par playbackRate).
+  const vocalVoiceRef = useRef<{ src: AudioBufferSourceNode; gain: GainNode } | null>(null);
+  const vocalAnchorRef = useRef<{ buf: number; ctx: number; rate: number } | null>(null);
+  const vocalStatsRef = useRef({ starts: 0, smooth: 0, hard: 0, correcting: false, driftMs: 0 });
   const [guideNeedsGesture, setGuideNeedsGesture] = useState(false);
   const [diagOpen, setDiagOpen] = useState(() => {
     try {
@@ -249,30 +274,52 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   }, []);
 
-  const stopVocalSource = useCallback(() => {
-    const src = vocalSourceRef.current;
-    vocalSourceRef.current = null;
-    vocalSourceInfoRef.current = null;
-    if (src) {
-      try {
-        src.onended = null;
-        src.stop();
-      } catch {
-        /* ignore */
+  /** Arrête la source voix. `fade` > 0 : petit fondu de sortie pour éviter tout clic. */
+  const stopVocalSource = useCallback((fade = 0) => {
+    const voice = vocalVoiceRef.current;
+    vocalVoiceRef.current = null;
+    vocalAnchorRef.current = null;
+    if (!voice) return;
+    const ctx = audioCtxRef.current;
+    try {
+      voice.src.onended = null;
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (fade > 0 && ctx) {
+        const now = ctx.currentTime;
+        const g = Math.max(0, voice.gain.gain.value);
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setValueAtTime(g, now);
+        voice.gain.gain.linearRampToValueAtTime(0, now + fade);
+        voice.src.stop(now + fade + 0.02);
+        window.setTimeout(() => {
+          try {
+            voice.gain.disconnect();
+          } catch {
+            /* ignore */
+          }
+        }, Math.ceil((fade + 0.06) * 1000));
+        return;
       }
-      try {
-        src.disconnect();
-      } catch {
-        /* ignore */
-      }
+      voice.src.stop();
+    } catch {
+      /* ignore */
+    }
+    try {
+      voice.gain.disconnect();
+    } catch {
+      /* ignore */
     }
   }, []);
 
+  /** Position (secondes) de la voix dans le tampon, au temps courant du contexte audio. */
   const vocalPosition = useCallback((): number | null => {
     const ctx = audioCtxRef.current;
-    const info = vocalSourceInfoRef.current;
-    if (!ctx || !info || !vocalSourceRef.current) return null;
-    return info.offset + (ctx.currentTime - info.ctxStart);
+    const anchor = vocalAnchorRef.current;
+    if (!ctx || !anchor || !vocalVoiceRef.current) return null;
+    return anchor.buf + (ctx.currentTime - anchor.ctx) * anchor.rate;
   }, []);
 
   const hasVocalsFor = useCallback(
@@ -280,29 +327,78 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     [],
   );
 
-  /** Démarre la voix à la position demandée (secondes), si le tampon est chargé. */
+  /**
+   * Démarre la voix pour être entendue au même instant que l'instrumental.
+   * `musicTime` = position actuelle de l'instrumental (audio.currentTime).
+   * On planifie le départ dans VOCAL_START_LEAD secondes à un instant exact du contexte,
+   * et on compense la latence de sortie audio pour que « entendu » = « position musique ».
+   * Avec `fade`, la nouvelle source démarre en fondu croisé pendant que l'ancienne s'éteint
+   * (utilisé pour les grands recals : aucun trou, aucun clic).
+   */
   const startVocalAt = useCallback(
-    (offset: number) => {
+    (musicTime: number, opts?: { fade?: number }) => {
       const ctx = audioCtxRef.current;
-      const gain = vocalGainRef.current;
+      const master = vocalGainRef.current;
       const vb = vocalBufferRef.current;
-      if (!ctx || !gain || !vb) return false;
-      stopVocalSource();
+      if (!ctx || !master || !vb) return false;
+      const fade = Math.max(0, opts?.fade ?? 0);
+      const old = fade > 0 ? vocalVoiceRef.current : null;
+      if (!old) stopVocalSource();
+      let oldStopped = false;
       try {
         if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
         const src = ctx.createBufferSource();
+        const voiceGain = ctx.createGain();
         src.buffer = vb.buffer;
-        src.connect(gain);
-        const safe = clamp(offset, 0, Math.max(0, vb.buffer.duration - 0.02));
-        src.start(0, safe);
-        vocalSourceRef.current = src;
-        vocalSourceInfoRef.current = { offset: safe, ctxStart: ctx.currentTime };
+        src.playbackRate.value = 1;
+        voiceGain.gain.value = old ? 0 : 1;
+        src.connect(voiceGain);
+        voiceGain.connect(master);
+        const now = ctx.currentTime;
+        const when = now + VOCAL_START_LEAD;
+        const lat = outputLatencyOf(ctx);
+        const raw = musicTime + (when - now) + lat;
+        const safe = clamp(raw, 0, Math.max(0, vb.buffer.duration - 0.02));
+        src.start(when, safe);
+        if (old) {
+          try {
+            voiceGain.gain.setValueAtTime(0, when);
+            voiceGain.gain.linearRampToValueAtTime(1, when + fade);
+            const oldGain = old.gain.gain;
+            oldGain.cancelScheduledValues(when);
+            oldGain.setValueAtTime(1, when);
+            oldGain.linearRampToValueAtTime(0, when + fade);
+            old.src.onended = () => {
+              try {
+                old.gain.disconnect();
+              } catch {
+                /* ignore */
+              }
+            };
+            old.src.stop(when + fade + 0.02);
+            oldStopped = true;
+          } catch {
+            /* l'ancienne source s'arrêtera via stopVocalSource plus bas si besoin */
+          }
+        }
+        vocalVoiceRef.current = { src, gain: voiceGain };
+        vocalAnchorRef.current = { buf: safe, ctx: when, rate: 1 };
+        vocalStatsRef.current.starts += 1;
         src.onended = () => {
-          if (vocalSourceRef.current === src) {
-            vocalSourceRef.current = null;
-            vocalSourceInfoRef.current = null;
+          if (vocalVoiceRef.current?.src === src) {
+            vocalVoiceRef.current = null;
+            vocalAnchorRef.current = null;
           }
         };
+        if (old && !oldStopped) {
+          try {
+            old.src.onended = null;
+            old.src.stop();
+            old.gain.disconnect();
+          } catch {
+            /* ignore */
+          }
+        }
         return true;
       } catch (err) {
         logTv('échec du démarrage de la voix :', err);
@@ -365,7 +461,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     if (!s || !s.current || !a || !vb || vb.songId !== s.current.songId) return;
     if (!guideActiveRef.current || !guideSupportedRef.current) return;
     if (a.paused || a.ended || !desiredPlayingRef.current) return;
-    if (vocalSourceRef.current) return;
+    if (vocalVoiceRef.current) return;
     if (startVocalAt(a.currentTime || 0)) {
       guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
       markGuideOk();
@@ -458,7 +554,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     maybeStartVocal();
     applyGuideVolume();
     const a = audioRef.current;
-    if (ctx && a && guideActiveRef.current && guideSupportedRef.current && !a.paused && vocalSourceRef.current) {
+    if (ctx && a && guideActiveRef.current && guideSupportedRef.current && !a.paused && vocalVoiceRef.current) {
       logTv('voix guide activée par geste TV');
       markGuideOk();
     }
@@ -473,14 +569,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       }
       applyGuideVolume();
       if (opts?.pause) {
-        stopVocalSource();
+        stopVocalSource(0.03);
         return;
       }
       if (opts?.play) {
         const a = audioRef.current;
         const vb = vocalBufferRef.current;
         const s = stateRef.current;
-        if (a && vb && s?.current && vb.songId === s.current.songId) {
+        // On ne démarre la voix que quand l'instrumental joue réellement (sinon l'écart
+        // dépendrait du délai de démarrage de l'élément <audio>). L'événement « playing »
+        // de l'instrumental déclenche le départ aligné.
+        if (a && !a.paused && vb && s?.current && vb.songId === s.current.songId) {
           if (startVocalAt(a.currentTime || 0)) {
             guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
             markGuideOk();
@@ -592,6 +691,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const withGuide = hasVocalsFor(item) && guideSupportedRef.current;
       guideActiveRef.current = withGuide;
       stopVocalSource();
+      vocalStatsRef.current = { starts: 0, smooth: 0, hard: 0, correcting: false, driftMs: 0 };
       vocalBufferRef.current = null;
       const token = ++guideLoadTokenRef.current;
       const a = audioRef.current;
@@ -780,7 +880,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Surveillance douce de la piste voix (Web Audio) : relance si arrêtée, recale la dérive.
+  // Asservissement continu de la piste voix (Web Audio).
+  // La source n'est JAMAIS arrêtée/relancée pour un petit écart : on ajuste doucement sa
+  // vitesse (playbackRate ±4 % max) pour que l'écart audible revienne sous quelques ms.
+  // Seul un très grand écart (> 0,45 s : saut de position, longue mise en tampon) déclenche
+  // un fondu croisé vers une source recallee, sans trou ni clic.
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = stateRef.current;
@@ -791,30 +895,66 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       if (!vb || vb.songId !== s.current.songId) return;
       if (guideNeedsGestureRef.current) return;
       if (a.paused || a.ended || !desiredPlayingRef.current) {
-        if (vocalSourceRef.current) stopVocalSource();
+        if (vocalVoiceRef.current) stopVocalSource(0.02);
         return;
       }
-      if (!vocalSourceRef.current) {
+      if (!vocalVoiceRef.current) {
         maybeStartVocal();
         return;
       }
-      const pos = vocalPosition();
-      if (pos != null) {
-        const drift = Math.abs(pos - (a.currentTime || 0));
-        if (drift > 0.2) {
-          logTv('voix recalée sur l’instrumental (écart', drift.toFixed(2), 's)');
-          startVocalAt(a.currentTime || 0);
-          applyGuideVolume();
+      const ctx = audioCtxRef.current;
+      const voice = vocalVoiceRef.current;
+      const anchor = vocalAnchorRef.current;
+      if (!ctx || !voice || !anchor) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => undefined);
+        requireGuideGesture();
+        return;
+      }
+      if (ctx.state !== 'running') return;
+      const lat = outputLatencyOf(ctx);
+      // Position réellement entendue de la voix = position du tampon au temps courant,
+      // moins la latence de sortie du mélange Web Audio.
+      const nominal = anchor.buf + (ctx.currentTime - anchor.ctx) * anchor.rate;
+      const audible = nominal - lat * anchor.rate;
+      const drift = audible - (a.currentTime || 0); // > 0 : la voix est en avance
+      const stats = vocalStatsRef.current;
+      stats.driftMs = drift * 1000;
+      const absDrift = Math.abs(drift);
+      if (absDrift > VOCAL_HARD_DRIFT) {
+        logTv('voix recalée en fondu croisé (écart', Math.round(drift * 1000), 'ms)');
+        stats.hard += 1;
+        stats.correcting = false;
+        startVocalAt(a.currentTime || 0, { fade: 0.07 });
+        applyGuideVolume();
+        return;
+      }
+      // Correcteur proportionnel doux : vitesse = 1 - k × écart (limité à ±3,5 %).
+      // Sous ±4 ms, on ne touche pas à la vitesse (aucune variation de hauteur inutile).
+      let target = 1;
+      if (absDrift > 0.004) target = 1 - clamp(drift * 1.2, -0.035, 0.035);
+      if (Math.abs(target - 1) > 0.0005) {
+        if (!stats.correcting) {
+          stats.correcting = true;
+          stats.smooth += 1;
+          logTv('recalage doux : écart', Math.round(drift * 1000), 'ms, vitesse', target.toFixed(4));
+        }
+      } else {
+        stats.correcting = false;
+      }
+      if (Math.abs(target - anchor.rate) > 0.0004) {
+        anchor.buf = nominal;
+        anchor.ctx = ctx.currentTime;
+        anchor.rate = target;
+        try {
+          voice.src.playbackRate.setTargetAtTime(target, ctx.currentTime, 0.12);
+        } catch {
+          /* ignore */
         }
       }
-      const ctx = audioCtxRef.current;
-      if (ctx && ctx.state === 'suspended') {
-        ctx.resume().then(() => maybeStartVocal()).catch(() => undefined);
-        requireGuideGesture();
-      }
-    }, 900);
+    }, 100);
     return () => window.clearInterval(id);
-  }, [applyGuideVolume, maybeStartVocal, requireGuideGesture, startVocalAt, stopVocalSource, vocalPosition]);
+  }, [applyGuideVolume, maybeStartVocal, requireGuideGesture, startVocalAt, stopVocalSource]);
 
   // Battement de cœur : position publiée toutes les 2 s
   useEffect(() => {
@@ -863,18 +1003,28 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const a = audioRef.current;
       const ctx = audioCtxRef.current;
       const vb = vocalBufferRef.current;
-      const src = vocalSourceRef.current;
+      const voice = vocalVoiceRef.current;
+      const anchor = vocalAnchorRef.current;
       const gain = vocalGainRef.current;
       const pos = vocalPosition();
       const cur = s?.current;
       const bufReady = !!(cur && vb && vb.songId === cur.songId);
+      const stats = vocalStatsRef.current;
+      const lat = ctx ? outputLatencyOf(ctx) : 0;
+      const audiblePos = pos != null ? pos - lat * (anchor?.rate ?? 1) : null;
+      const driftMs = audiblePos != null && a ? Math.round((audiblePos - (a.currentTime || 0)) * 1000) : null;
       setDiag({
         ctx: ctx ? `${ctx.state} · ${Math.round(ctx.sampleRate / 1000)} kHz` : 'absent',
         vocal: bufReady ? `${vb!.buffer.numberOfChannels} canaux · ${vb!.buffer.duration.toFixed(1)} s` : guideLoadMsgRef.current,
-        playback: src && pos != null ? `en lecture · ${pos.toFixed(2)} s` : 'arrêtée',
+        playback:
+          voice && audiblePos != null
+            ? `en lecture · ${audiblePos.toFixed(2)} s · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`
+            : `arrêtée · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`,
         gain: gain ? gain.gain.value.toFixed(2) : '-',
         level: `${Math.round(normGuide(s?.guide) * 100)} % · volume TV ${Math.round(clamp(s?.volume ?? 1, 0, 1) * 100)} %`,
-        voicePos: pos != null && a ? `${(pos - (a.currentTime || 0)).toFixed(2)} s` : '-',
+        voicePos: driftMs != null ? `${driftMs} ms` : '-',
+        latency: ctx ? latencyDetail(ctx) : '-',
+        corrections: `Recalages : ${stats.smooth + stats.hard} (lisses ${stats.smooth} · fondus ${stats.hard})`,
         audio: a ? `${a.paused ? 'pause' : 'lecture'} · ${(a.currentTime || 0).toFixed(2)} s` : 'absent',
         status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
           guideNeedsGesture ? ' — appui requis' : ''
@@ -1172,7 +1322,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   /** L'instrumental se met en pause : la voix s'arrête aussi (elle repart sur « playing »). */
   const handleMainPause = () => {
     const a = audioRef.current;
-    if (!a || a.paused) stopVocalSource();
+    if (!a || a.paused) stopVocalSource(0.03);
   };
 
   /** L'instrumental démarre ou reprend : on aligne la voix si elle est prête. */
@@ -1288,6 +1438,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
                   <div>Lecture voix : {diag.playback}</div>
                   <div>Gain voix : {diag.gain} ({diag.level})</div>
                   <div>Écart voix / musique : {diag.voicePos}</div>
+                  <div>Latence sortie : {diag.latency}</div>
+                  <div>{diag.corrections}</div>
                   <div>Musique : {diag.audio}</div>
                   <div>{diag.status}</div>
                 </div>
