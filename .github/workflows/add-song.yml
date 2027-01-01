@@ -4,21 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       query:
-        description: "Lien YouTube Music ou YouTube (l'identifiant, le titre et l'artiste sont déduits automatiquement)"
+        description: "Un ou plusieurs liens YouTube Music / YouTube (un par ligne, ou séparés par des espaces). Titre/artiste déduits automatiquement."
         required: true
         type: string
       id:
-        description: "Identifiant court facultatif (déduit du lien s'il est vide)"
+        description: "Identifiant court facultatif (un seul lien ; sinon déduit du lien)"
         required: false
         type: string
         default: ""
       title:
-        description: "Titre facultatif (déduit du lien s'il est vide)"
+        description: "Titre facultatif (un seul lien ; sinon déduit du lien)"
         required: false
         type: string
         default: ""
       artist:
-        description: "Artiste facultatif (déduit du lien s'il est vide)"
+        description: "Artiste facultatif (un seul lien ; sinon déduit du lien)"
         required: false
         type: string
         default: ""
@@ -27,12 +27,16 @@ permissions:
   contents: write
 
 jobs:
-  preparer:
-    name: Télécharger et séparer la voix
+  ajouter:
+    name: Ajouter les chansons (une par une)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Chaque chanson prend ~2 à 6 min. Marge large : le script arrête proprement
+    # les liens restants à 320 min (message dans la file) avant la limite GitHub de 6 h.
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -42,10 +46,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Statut — préparation lancée
+      - name: Mettre les liens en file d'attente
         env:
-          SONG_ID: ${{ inputs.id }}
-        run: python3 scripts/status.py --mode building
+          QUERY: ${{ inputs.query }}
+        run: python3 scripts/add_batch.py --enqueue
 
       - name: Outils (ffmpeg, yt-dlp, Demucs, PyYAML)
         run: |
@@ -70,61 +74,13 @@ jobs:
             echo "Pas de cookies YouTube : le jeton PO token seul sera utilisé."
           fi
 
-      - name: Préparer la chanson
+      - name: Traiter la file d'ajouts (un lien après l'autre)
         env:
+          GH_TOKEN: ${{ github.token }}
           SONG_ID: ${{ inputs.id }}
           TITLE: ${{ inputs.title }}
           ARTIST: ${{ inputs.artist }}
           QUERY: ${{ inputs.query }}
           OUT_DIR: out
-        run: |
-          set -o pipefail
-          python scripts/build_song.py 2>&1 | tee build.log
-
-      - name: Statut — résultat de la préparation
-        if: always()
-        env:
-          SONG_ID: ${{ inputs.id }}
-          OUT_DIR: out
-        run: python3 scripts/status.py --mode auto
-
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: song-package
-          path: out/
-          retention-days: 3
-
-  publier:
-    name: Publier dans la bibliothèque
-    needs: preparer
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: song-package
-          path: out
-
-      - name: Envoyer le MP3 et mettre à jour la bibliothèque
-        env:
-          SONG_ID: ${{ inputs.id }}
-          OUT_DIR: out
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/publish_song.py
-
-      - name: Statut — publiée
-        if: success()
-        env:
-          SONG_ID: ${{ inputs.id }}
-        run: python3 scripts/status.py --mode ready
-
-      - name: Statut — échec de publication
-        if: failure()
-        env:
-          SONG_ID: ${{ inputs.id }}
-        run: python3 scripts/status.py --mode error --message "La chanson est prête mais la publication dans la bibliothèque a échoué. Réessaie."
+          ADD_BATCH_MAX_MINUTES: "320"
+        run: python3 scripts/add_batch.py
