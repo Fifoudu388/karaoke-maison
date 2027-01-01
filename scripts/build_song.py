@@ -2,9 +2,9 @@
 """Construit l'instrumental et les paroles d'une chanson pour la bibliothèque karaoké.
 
 Étapes :
-  1. Cherche les paroles synchronisées sur LRCLIB (et la durée attendue), avec
-     repli sur l'API gratuite lrc.red (mot-à-mot ou ligne par ligne) quand
-     LRCLIB n'a pas de mot-à-mot qui colle à la durée de l'audio.
+  1. Cherche les paroles synchronisées en priorité sur l'API gratuite lrc.red
+     (mot-à-mot ou ligne par ligne), avec repli sur LRCLIB (et la durée attendue)
+     quand lrc.red n'a pas de mot-à-mot qui colle à la durée de l'audio.
   2. Télécharge l'audio uniquement dans le catalogue YouTube Music (yt-dlp,
      avec les cookies du secret YT_COOKIES s'ils sont fournis) : chaîne
      officielle de l'artiste, label ou chaîne « Artiste - Topic », titre exact
@@ -150,7 +150,7 @@ def classify_ytdlp_error(stderr: str | None = None) -> str:
 
 
 # ----------------------------------------------------------------------------
-# Paroles (LRCLIB)
+# Paroles (lrc.red prioritaire, puis LRCLIB, puis Lyrics.ovh)
 # ----------------------------------------------------------------------------
 def fetch_lyrics_candidates(title: str, artist: str, duration: float | None = None, seed=None, extra_artists=None):
     """Recherche LRCLIB en élargissant aux albums trouvés et aux artistes alternatifs.
@@ -253,7 +253,7 @@ def _lyrics_artist_ok(hit_artist: str, artist: str) -> bool:
 
 
 def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = None):
-    """Fournisseur de secours gratuit lrc.red (API publique, sans clé).
+    """Fournisseur de paroles par défaut, gratuit : lrc.red (API publique, sans clé).
 
     On interroge /search.json (par titre, puis artiste + titre, 2 pages max),
     on garde les entrées dont le titre correspond ET dont la durée colle à
@@ -574,11 +574,11 @@ def has_word_match(cands, duration: float | None) -> bool:
 def choose_lyrics(cands, duration: float | None):
     """Choisit les meilleures paroles avec un ordre de priorité clair.
 
-    1. Mot-à-mot qui colle à la durée (±2,5 s) : LRCLIB, puis lrc.red, puis une autre source
+    1. Mot-à-mot qui colle à la durée (±2,5 s) : lrc.red, puis LRCLIB, puis une autre source
        mot-à-mot (l'alignement local est appliqué après, s'il manque).
-    2. Ligne par ligne qui colle à la durée (±2,5 s).
+    2. Ligne par ligne qui colle à la durée (±2,5 s) (lrc.red d'abord, puis LRCLIB).
     3. Repli : mot-à-mot puis ligne par ligne avec une tolérance de durée plus large.
-    4. Texte simple en dernier recours (LRCLIB, lrc.red, puis lyrics.ovh).
+    4. Texte simple en dernier recours (lrc.red, LRCLIB, puis lyrics.ovh).
     À fournisseur égal, le score de qualité (lyrics_quality) départage les candidats.
     """
     def empty_result():
@@ -600,7 +600,7 @@ def choose_lyrics(cands, duration: float | None):
     def provider(c):
         return c.get("provider") or "lrclib"
 
-    PROVIDER_RANK = {"lrclib": 0, "lrc.red": 1, "auto-align": 2, "lyrics.ovh": 3}
+    PROVIDER_RANK = {"lrc.red": 0, "lrclib": 1, "auto-align": 2, "lyrics.ovh": 3}
     evaluated = []
     for c in cands:
         lines, ws = _parse_candidate(c, want_words=True)
@@ -632,7 +632,7 @@ def choose_lyrics(cands, duration: float | None):
 
     MAX_MATCH = LYRICS_MAX_MATCH  # écart de durée toléré (~2,5 s) pour une entrée qui colle à l'audio
     picked = None
-    # 1) Mot-à-mot qui colle à la durée (LRCLIB puis lrc.red puis autre source mot-à-mot).
+    # 1) Mot-à-mot qui colle à la durée (lrc.red puis LRCLIB puis autre source mot-à-mot).
     picked = pick(
         lambda e: e["word"]
         and _line_timing_ok(e["lines"], duration, word_sync=True)
@@ -1569,18 +1569,24 @@ def main():
         ch_clean = re.sub(r"\s+-\s+Topic\s*$", "", channel, flags=re.I).strip()
         if ch_clean and norm(ch_clean) != norm(artist):
             extra_artists.append(ch_clean)
-    # Deuxième passe LRCLIB avec la durée réelle de l'audio : albums proches, /api/get par durée et artiste réel.
+    # Source par défaut : lrc.red (mot-à-mot prioritaire). Repli LRCLIB avec la durée réelle de
+    # l'audio (albums proches, /api/get par durée et artiste réel) si lrc.red n'a pas de
+    # mot-à-mot qui colle ; choisir_lyrics garde le mot-à-mot au-dessus du ligne par ligne.
     if title or artist:
-        more = fetch_lyrics_candidates(title, artist, duration, seed=cands, extra_artists=extra_artists)
-        known = {(c.get("provider") or "lrclib", c.get("id")) for c in cands if c.get("id")}
-        for c in more:
-            key = (c.get("provider") or "lrclib", c.get("id"))
-            if key not in known:
-                cands.append(c)
-                known.add(key)
-        # Secours lrc.red uniquement si LRCLIB n'a pas déjà un mot-à-mot qui colle à l'audio.
-        if not has_word_match(cands, duration):
-            cands.extend(fetch_lrcred_candidates(title, artist, duration))
+        lrc_cands = []
+        try:
+            lrc_cands = fetch_lrcred_candidates(title, artist, duration)
+        except Exception as e:  # noqa: BLE001
+            log("lrc.red échec :", e)
+        cands.extend(lrc_cands)
+        if not has_word_match(lrc_cands, duration):
+            more = fetch_lyrics_candidates(title, artist, duration, seed=cands, extra_artists=extra_artists)
+            known = {(c.get("provider") or "lrclib", c.get("id")) for c in cands if c.get("id")}
+            for c in more:
+                key = (c.get("provider") or "lrclib", c.get("id"))
+                if key not in known:
+                    cands.append(c)
+                    known.add(key)
         # Dernier recours : texte simple gratuit (Lyrics.ovh) si aucun candidat synchronisé.
         if not any((c.get("syncedLyrics") or c.get("lyricsfile")) for c in cands):
             cands.extend(fetch_lyricsovh(title, artist, duration))

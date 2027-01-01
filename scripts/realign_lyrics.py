@@ -5,7 +5,7 @@ Pour un titre tapé par son nom (ou son identifiant) :
   1. retrouve la chanson dans library/index.json (insensible à la casse et aux accents,
      tolère un titre partiel ou une petite faute de frappe) ;
   2. reprend le texte des paroles déjà publiées (library/lyrics/<id>.json), ou à défaut
-     les fournisseurs gratuits (LRCLIB, lrc.red, Lyrics.ovh) ;
+     les fournisseurs gratuits (lrc.red d'abord, LRCLIB en repli, Lyrics.ovh) ;
   3. télécharge la piste voix déjà publiée (audio/<id>.vocals.mp3), ou à défaut
      l'instrumental, sans jamais réencoder l'audio ;
   4. ré-aligne tous les mots de zéro avec faster-whisper sur cette piste ;

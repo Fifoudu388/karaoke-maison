@@ -540,7 +540,7 @@ export default function AdminTab({ dash }: { dash: Dash }) {
         </h3>
         <p className="settings-text">
           Relance les paroles d'une chanson ou de toutes les chansons faibles sur GitHub Actions, sans réencoder l'audio et sans cookies
-          YouTube : LRCLIB puis lrc.red, Lyrics.ovh en dernier recours, et un alignement mot-à-mot local (faster-whisper) quand le mot-à-mot
+          YouTube : lrc.red d'abord, LRCLIB en repli, Lyrics.ovh en dernier recours, et un alignement mot-à-mot local (faster-whisper) quand le mot-à-mot
           manque ou qu'il est moyen. Le résultat arrive dans la bibliothèque en quelques minutes.
         </p>
         {weakLyrics.length ? (

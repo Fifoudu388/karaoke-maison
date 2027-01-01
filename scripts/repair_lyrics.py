@@ -2,7 +2,7 @@
 """Répare les paroles d'une ou plusieurs chansons SANS réencoder l'audio ni utiliser de cookies.
 
 Pour chaque chanson :
-  1. interroge les fournisseurs gratuits (LRCLIB, lrc.red, Lyrics.ovh en dernier recours) ;
+  1. interroge les fournisseurs gratuits (lrc.red en premier, LRCLIB en repli, Lyrics.ovh en dernier recours) ;
   2. choisit les meilleures paroles (mot-à-mot qui colle à la durée, sinon ligne par ligne,
      sinon texte simple) avec le score de qualité de lyrics_quality.py ;
   3. si le mot-à-mot manque ou si le score est faible, aligne localement les mots sur la piste
@@ -77,15 +77,17 @@ def choose_for_song(song: dict) -> tuple[dict | None, str]:
     """Interroge les fournisseurs et renvoie le meilleur résultat (sans auto-alignement)."""
     title, artist, duration = song.get("title") or "", song.get("artist") or "", song.get("duration")
     cands = []
+    # Source par défaut : lrc.red d'abord ; LRCLIB en repli s'il n'y a pas de mot-à-mot lrc.red
+    # qui colle à la durée (LRCLIB mot-à-mot reste prioritaire sur lrc.red ligne par ligne).
     try:
-        cands.extend(bs.fetch_lyrics_candidates(title, artist, duration))
+        cands.extend(bs.fetch_lrcred_candidates(title, artist, duration))
     except Exception as e:  # noqa: BLE001
-        log("  LRCLIB échec :", e)
+        log("  lrc.red échec :", e)
     if not bs.has_word_match(cands, duration):
         try:
-            cands.extend(bs.fetch_lrcred_candidates(title, artist, duration))
+            cands.extend(bs.fetch_lyrics_candidates(title, artist, duration))
         except Exception as e:  # noqa: BLE001
-            log("  lrc.red échec :", e)
+            log("  LRCLIB échec :", e)
     if not any((c.get("syncedLyrics") or c.get("lyricsfile")) for c in cands):
         try:
             cands.extend(bs.fetch_lyricsovh(title, artist, duration))

@@ -101,13 +101,33 @@ class ChooseTests(unittest.TestCase):
         self.assertTrue(res["hasWordSync"])
         self.assertGreaterEqual(res["quality"]["score"], 85)
 
-    def test_lrclib_word_sync_priority_over_lrc_red(self):
+    def test_lrc_red_word_sync_priority_over_lrclib(self):
+        # Source par défaut : lrc.red mot-à-mot passe devant LRCLIB mot-à-mot.
         cands = [
+            {"provider": "lrclib", "id": 2, "trackName": "T", "artistName": "A", "duration": 12.0, "lyricsfile": word_yaml(100), "hasWordSync": True},
             {"provider": "lrc.red", "id": "ISRC1", "trackName": "T", "artistName": "A", "duration": 12.0, "lyricsfile": word_yaml(50), "hasWordSync": True},
+        ]
+        res = bs.choose_lyrics(cands, 12.0)
+        self.assertEqual(res["source"], "lrc.red")
+        self.assertEqual(res["lrcredIsrc"], "ISRC1")
+
+    def test_lrclib_word_sync_fallback_over_lrc_red_line_by_line(self):
+        # lrc.red n'a que du ligne par ligne : LRCLIB mot-à-mot reste prioritaire.
+        cands = [
+            {"provider": "lrc.red", "id": "ISRC1", "trackName": "T", "artistName": "A", "duration": 12.0, "syncedLyrics": lrc(), "hasWordSync": False},
             {"provider": "lrclib", "id": 2, "trackName": "T", "artistName": "A", "duration": 12.0, "lyricsfile": word_yaml(100), "hasWordSync": True},
         ]
         res = bs.choose_lyrics(cands, 12.0)
         self.assertEqual(res["source"], "lrclib")
+        self.assertTrue(res["hasWordSync"])
+
+    def test_lrc_red_line_by_line_beats_lrclib_line_by_line(self):
+        cands = [
+            {"provider": "lrclib", "id": 2, "trackName": "T", "artistName": "A", "duration": 12.0, "syncedLyrics": lrc(0.1), "hasWordSync": False},
+            {"provider": "lrc.red", "id": "ISRC1", "trackName": "T", "artistName": "A", "duration": 12.0, "syncedLyrics": lrc(), "hasWordSync": False},
+        ]
+        res = bs.choose_lyrics(cands, 12.0)
+        self.assertEqual(res["source"], "lrc.red")
 
     def test_best_quality_wins_within_provider(self):
         # Même durée (écart nul) : le candidat 2 a des mots de durée aberrante, le 1 est propre.
@@ -187,6 +207,79 @@ class AutoAlignTests(unittest.TestCase):
     def test_lines_from_plain(self):
         lines = auto_align.lines_from_plain("Ligne une\n\nLigne deux")
         self.assertEqual([l["text"] for l in lines], ["Ligne une", "Ligne deux"])
+
+
+class ProviderOrderTests(unittest.TestCase):
+    """Ordre par défaut : lrc.red d'abord, LRCLIB en repli, Lyrics.ovh en dernier."""
+
+    SONG = {"id": "t", "title": "T", "artist": "A", "duration": 12.0}
+    WORD_LRC = {
+        "provider": "lrc.red",
+        "isrc": "ISRC1",
+        "id": "ISRC1",
+        "trackName": "T",
+        "artistName": "A",
+        "duration": 12.0,
+        "lyricsfile": word_yaml(),
+        "hasWordSync": True,
+    }
+    WORD_LRCLIB = {
+        "provider": "lrclib",
+        "id": 2,
+        "trackName": "T",
+        "artistName": "A",
+        "duration": 12.0,
+        "lyricsfile": word_yaml(100),
+        "hasWordSync": True,
+    }
+    LINE_LRC = {
+        "provider": "lrc.red",
+        "isrc": "ISRC2",
+        "id": "ISRC2",
+        "trackName": "T",
+        "artistName": "A",
+        "duration": 12.0,
+        "syncedLyrics": lrc(),
+        "hasWordSync": False,
+    }
+
+    def _choose(self, lrc_cands, lrclib_cands, ovh_cands=None):
+        import repair_lyrics as rl_script
+        from unittest import mock
+
+        with mock.patch.object(bs, "fetch_lrcred_candidates", return_value=list(lrc_cands)) as m_lrc, mock.patch.object(
+            bs, "fetch_lyrics_candidates", return_value=list(lrclib_cands)
+        ) as m_lrclib, mock.patch.object(bs, "fetch_lyricsovh", return_value=list(ovh_cands or [])) as m_ovh:
+            chosen, err = rl_script.choose_for_song(self.SONG)
+        return chosen, err, m_lrc, m_lrclib, m_ovh
+
+    def test_lrc_red_word_sync_is_enough_and_lrclib_not_needed(self):
+        chosen, err, m_lrc, m_lrclib, _ = self._choose([self.WORD_LRC], [self.WORD_LRCLIB])
+        self.assertEqual(err, "")
+        self.assertEqual(chosen["source"], "lrc.red")
+        self.assertEqual(m_lrc.call_count, 1)
+        self.assertEqual(m_lrclib.call_count, 0)
+
+    def test_lrc_red_line_only_falls_back_to_lrclib_word_sync(self):
+        chosen, err, _, m_lrclib, _ = self._choose([self.LINE_LRC], [self.WORD_LRCLIB])
+        self.assertEqual(err, "")
+        self.assertEqual(m_lrclib.call_count, 1)
+        self.assertEqual(chosen["source"], "lrclib")
+        self.assertTrue(chosen["hasWordSync"])
+
+    def test_nothing_on_lrc_red_falls_back_to_lrclib_then_lyricsovh(self):
+        chosen, err, _, m_lrclib, m_ovh = self._choose([], [self.WORD_LRCLIB])
+        self.assertEqual(err, "")
+        self.assertEqual(m_lrclib.call_count, 1)
+        self.assertEqual(m_ovh.call_count, 0)
+        self.assertEqual(chosen["source"], "lrclib")
+        chosen, err, _, m_lrclib, m_ovh = self._choose(
+            [], [], [{"provider": "lyrics.ovh", "id": "lo", "trackName": "T", "artistName": "A", "duration": 12.0, "plainLyrics": "Bonjour"}]
+        )
+        self.assertEqual(err, "")
+        self.assertEqual(m_lrclib.call_count, 1)
+        self.assertEqual(m_ovh.call_count, 1)
+        self.assertEqual(chosen["source"], "lyrics.ovh")
 
 
 class RealignTests(unittest.TestCase):
