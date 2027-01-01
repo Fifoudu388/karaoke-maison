@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T23:22:08Z",
+  "updatedAt": "2027-01-01T10:00:26Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -428,28 +428,6 @@
       "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Claude François - Topic), à reconstruire après renouvellement du secret"
     },
     {
-      "id": "abba-dancing-queen",
-      "title": "Dancing Queen",
-      "artist": "ABBA",
-      "duration": 200.27,
-      "audioFile": "abba-dancing-queen.mp3",
-      "lyricsFile": "abba-dancing-queen.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "YouTube Music",
-      "sourceTitle": "Dancing Queen",
-      "sourceChannel": "Abbamania - Topic",
-      "sourceUrl": "https://www.youtube.com/watch?v=1TMy_lA_iwQ",
-      "addedAt": "2026-12-31T22:33:10Z",
-      "sizeBytes": 4808101,
-      "vocalsFile": "abba-dancing-queen.vocals.mp3",
-      "vocalsSizeBytes": 3205435,
-      "needsOfficialSource": true,
-      "officialSourceStatus": "a_relancer",
-      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (ABBA - Topic), à reconstruire après renouvellement du secret"
-    },
-    {
       "id": "renaud-mistral-gagnant",
       "title": "Mistral gagnant",
       "artist": "Renaud",
@@ -467,6 +445,25 @@
       "sizeBytes": 3984308,
       "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
       "vocalsSizeBytes": 2656240
+    },
+    {
+      "id": "abba-dancing-queen",
+      "title": "Dancing Queen",
+      "artist": "ABBA",
+      "duration": 230.4,
+      "audioFile": "abba-dancing-queen.mp3",
+      "lyricsFile": "abba-dancing-queen.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Dancing Queen",
+      "sourceChannel": "ABBA",
+      "sourceUrl": "https://www.youtube.com/watch?v=YkLLcIKhJ64",
+      "addedAt": "2027-01-01T10:00:20Z",
+      "sizeBytes": 5530961,
+      "vocalsFile": "abba-dancing-queen.vocals.mp3",
+      "vocalsSizeBytes": 3687341
     }
   ]
 }
