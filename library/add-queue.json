@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T20:48:50Z",
+  "updatedAt": "2027-01-01T20:52:42Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -101,12 +101,12 @@
     {
       "key": "53197457693-1",
       "createdAt": "2027-01-01T20:47:59Z",
-      "updatedAt": "2027-01-01T20:48:50Z",
+      "updatedAt": "2027-01-01T20:52:42Z",
       "batchId": "53197457693",
       "index": 1,
       "link": "https://music.youtube.com/watch?v=lH81KUVEwaE&si=HfQ-9HtKe3tk0xII&drli=1",
-      "status": "building",
-      "message": "",
+      "status": "error",
+      "message": "Téléchargement du lien YouTube fourni impossible : Erreur yt-dlp : [download] Got error: HTTPSConnection(host='rr1---sn-uphho-hqal.googlevideo.com', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable. Giving up after 10 retries — lien : https://music.youtube.com/watch?v=lH81KUVEwaE&si=HfQ-9HtKe3tk0xII&drli=1",
       "title": "Nouvelle chanson",
       "artist": "Bramsito, Niska",
       "id": "chanson-33bv",
