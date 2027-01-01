@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T15:17:12Z",
+  "updatedAt": "2027-01-01T15:17:13Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -83,11 +83,11 @@
     {
       "key": "53156994872-2",
       "createdAt": "2027-01-01T15:13:19Z",
-      "updatedAt": "2027-01-01T15:13:19Z",
+      "updatedAt": "2027-01-01T15:17:13Z",
       "batchId": "53156994872",
       "index": 2,
       "link": "https://music.youtube.com/watch?v=ihRnBGjz7T8&si=j_mxqlbDkRZ19xQS&drli=1",
-      "status": "waiting",
+      "status": "building",
       "message": "",
       "title": "",
       "artist": "",
