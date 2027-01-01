@@ -156,7 +156,7 @@ const audioCacheStats = { hits: 0, misses: 0 };
  * le décodage et le démarrage : mesurée sur CPU bridé, l'écriture simultanée ralentissait
  * fortement decodeAudioData (et donc le démarrage de la musique).
  */
-async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: () => void }> {
+async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: () => void; bytes: number; cached: boolean }> {
   let cache: Cache | null = null;
   try {
     if (typeof caches !== 'undefined') cache = await caches.open(AUDIO_CACHE);
@@ -169,7 +169,8 @@ async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: (
       if (hit) {
         audioCacheStats.hits += 1;
         logTv('cache audio :', url.split('/').pop());
-        return { ab: await hit.arrayBuffer(), store: () => undefined };
+        const ab = await hit.arrayBuffer();
+        return { ab, store: () => undefined, bytes: ab.byteLength, cached: true };
       }
     } catch {
       /* cache illisible : on repasse par le réseau */
@@ -205,7 +206,7 @@ async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: (
       }
     }, 2500);
   };
-  return { ab, store };
+  return { ab, store, bytes: ab.byteLength, cached: false };
 }
 
 async function pruneAudioCache(cache: Cache): Promise<void> {
@@ -236,6 +237,21 @@ async function prefetchAudioUrl(url: string): Promise<void> {
   }
 }
 
+type TrackTiming = { bytes: number; fetchMs: number; decodeMs: number; cached: boolean; prepared: boolean };
+type PrepResult = { buffer: AudioBuffer | null; timing?: TrackTiming; error?: string };
+/** Chanson suivante téléchargée et décodée à l'avance (musique + voix) pour un départ simultané. */
+type PreparedSong = {
+  songId: string;
+  title: string;
+  music: AudioBuffer | null;
+  voice: AudioBuffer | null;
+  musicTiming?: TrackTiming;
+  voiceTiming?: TrackTiming;
+  ready: boolean;
+  musicP: Promise<PrepResult>;
+  voiceP: Promise<PrepResult>;
+};
+
 type TvDiag = {
   ctx: string;
   engine: string;
@@ -248,9 +264,11 @@ type TvDiag = {
   corrections: string;
   audio: string;
   perf: string;
+  tracks: string;
+  prep: string;
   status: string;
 };
-const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', perf: '-', status: '-' };
+const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', perf: '-', tracks: '-', prep: '-', status: '-' };
 
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
 function logTv(...args: unknown[]) {
@@ -403,6 +421,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     musicStartMs: null,
     voiceStartMs: null,
   });
+  // Temps de téléchargement / décodage de la chanson en cours (affichés dans le diagnostic).
+  const trackTimingsRef = useRef<{ music?: TrackTiming; voice?: TrackTiming }>({});
+  // Chanson suivante préparée à l'avance (musique + voix décodées) pour démarrer sans attente.
+  const preparedRef = useRef<PreparedSong | null>(null);
 
   const saveAndSet = useCallback((next: KaraokeState) => {
     stateRef.current = next;
@@ -461,10 +483,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     if (!AC) return null;
     try {
       // Tizen : 44,1 kHz (débit natif des MP3, décodage sans rééchantillonnage). Repli silencieux sinon.
+      // Fire TV : même fréquence native 44,1 kHz (le décodage ne rééchantillonne plus vers 48 kHz).
       let ctx: AudioContext;
       if (isTvTizen()) {
         try {
           ctx = new AC({ sampleRate: TIZEN_SAMPLE_RATE, latencyHint: 'playback' });
+        } catch {
+          ctx = new AC();
+        }
+      } else if (isTvFire()) {
+        try {
+          ctx = new AC({ sampleRate: TIZEN_SAMPLE_RATE });
         } catch {
           ctx = new AC();
         }
@@ -509,8 +538,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   }, []);
 
-  /** Décode un MP3 dans un AudioBuffer, un seul décodage à la fois (mémoire Tizen maîtrisée). */
-  const decodeAudioBuffer = useCallback((ctx: AudioContext, ab: ArrayBuffer): Promise<AudioBuffer> => {
+  /** Décode un MP3 dans un AudioBuffer. Tizen : un seul décodage à la fois (mémoire maîtrisée).
+   *  Fire TV / autres : décodages en parallèle (musique et voix en même temps). */
+  const decodeAudioBuffer = useCallback((ctx: AudioContext, ab: ArrayBuffer, opts?: { mono?: boolean }): Promise<AudioBuffer> => {
+    const mono = !!opts?.mono || isTvTizen();
     const task = () =>
       new Promise<AudioBuffer>((resolve, reject) => {
         let settled = false;
@@ -533,9 +564,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           ko(e);
         }
       }).then((buffer) => {
-        // Sur TV Tizen, mixage mono (deux fois moins de mémoire). Boucle déroulée pour 2 canaux :
-        // beaucoup plus rapide sur le CPU lent de la TV.
-        if (isTvTizen() && buffer.numberOfChannels > 1) {
+        // Mixage mono demandé (Tizen, ou voix guide sur Fire TV) : deux fois moins de mémoire.
+        // Boucle déroulée pour 2 canaux : beaucoup plus rapide sur le CPU lent de la TV.
+        if (mono && buffer.numberOfChannels > 1) {
           const mono = ctx.createBuffer(1, buffer.length, buffer.sampleRate);
           const out = mono.getChannelData(0);
           if (buffer.numberOfChannels === 2) {
@@ -556,10 +587,36 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         }
         return buffer;
       });
-    const p = decodeQueueRef.current.then(task, task);
-    decodeQueueRef.current = p.then(() => undefined, () => undefined);
-    return p;
+    if (isTvTizen()) {
+      const p = decodeQueueRef.current.then(task, task);
+      decodeQueueRef.current = p.then(() => undefined, () => undefined);
+      return p;
+    }
+    return task();
   }, []);
+
+  /** Télécharge et décode une piste en mesurant le téléchargement et le décodage (diagnostic). */
+  const decodeTrack = useCallback(
+    async (ctx: AudioContext, url: string, opts?: { mono?: boolean; prepared?: boolean }): Promise<{ buffer: AudioBuffer; timing: TrackTiming }> => {
+      const t0 = performance.now();
+      const r = await readAudioCached(url);
+      const t1 = performance.now();
+      const buffer = await decodeAudioBuffer(ctx, r.ab, { mono: !!opts?.mono });
+      const t2 = performance.now();
+      r.store();
+      return {
+        buffer,
+        timing: {
+          bytes: r.bytes,
+          fetchMs: Math.max(0, Math.round(t1 - t0)),
+          decodeMs: Math.max(0, Math.round(t2 - t1)),
+          cached: r.cached,
+          prepared: !!opts?.prepared,
+        },
+      };
+    },
+    [decodeAudioBuffer],
+  );
 
   /** Position (secondes) de l'instrumental, quel que soit le transport (média ou Web Audio). */
   const musicPosition = useCallback((): number => {
@@ -820,12 +877,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       musicLoadingRef.current = { token, songId: item.songId };
       const url = instrumentalCorsUrl(item.songId);
       logTv('chargement de l’instrumental :', url);
-      // La voix attend la fin du décodage de l'instrumental avant de décoder : la musique démarre
-      // dès que l'instrumental est prêt, sans attendre la voix.
-      const chain = readAudioCached(url)
-        .then((r) => decodeAudioBuffer(ctx, r.ab).then((buffer) => ({ buffer, store: r.store })))
-        .then(({ buffer, store }) => {
-          store();
+      // Prépare à l'avance (ou déjà prête) : on réutilise son téléchargement et son décodage.
+      // Sinon : téléchargement puis décodage. Sur Fire TV / navigateur récent, la voix ne bloque
+      // plus l'instrumental : les deux se décodent en parallèle (sur Tizen, la voix attend toujours).
+      const prep = preparedRef.current && preparedRef.current.songId === item.songId ? preparedRef.current : null;
+      const fromPrep = prep
+        ? prep.musicP.then((res) => (res.buffer ? { buffer: res.buffer, timing: res.timing as TrackTiming } : null))
+        : Promise.resolve(null);
+      const chain = fromPrep
+        .then((res) => res ?? decodeTrack(ctx, url))
+        .then(({ buffer, timing }) => {
+          trackTimingsRef.current.music = timing;
           if (musicLoadingRef.current?.token === token) musicLoadingRef.current = null;
           if (token !== musicLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           musicBufferRef.current = { songId: item.songId, buffer };
@@ -859,7 +921,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         () => undefined,
       );
     },
-    [decodeAudioBuffer, failMusic, initAudioEngine, startMusicAt, stopMusicSource],
+    [decodeTrack, failMusic, initAudioEngine, startMusicAt, stopMusicSource],
   );
 
   // Niveau de la piste voix : volume TV × jauge « Voix guide ». Ne touche QUE le gain de la voix.
@@ -1117,22 +1179,46 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const gate = musicDecodeGateRef.current;
       guideLoadMsgRef.current = 'chargement…';
       logTv('chargement de la piste voix :', url);
-      // Le téléchargement de la voix démarre tout de suite, mais son décodage attend que
-      // l'instrumental soit décodé pour que la musique démarre le plus tôt possible.
-      readAudioCached(url)
-        .then(async (r) => {
-          await gate;
-          if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return null;
-          const buffer = await decodeAudioBuffer(ctx, r.ab);
-          r.store();
-          return buffer;
-        })
-        .then((buffer) => {
+      // Voix déjà téléchargée et décodée à l'avance : on la prend telle quelle.
+      // Sinon : téléchargement immédiat ; sur Tizen le décodage attend l'instrumental,
+      // sur Fire TV / navigateur récent musique et voix se décodent en parallèle.
+      const prep = preparedRef.current && preparedRef.current.songId === item.songId ? preparedRef.current : null;
+      const run = async (): Promise<{ buffer: AudioBuffer; timing: TrackTiming } | null> => {
+        if (prep) {
+          const res = await prep.voiceP;
+          if (res.buffer) return { buffer: res.buffer, timing: res.timing as TrackTiming };
+          // Préparation en échec : on retente directement ci-dessous.
+        }
+        const t0 = performance.now();
+        const r = await readAudioCached(url);
+        const t1 = performance.now();
+        if (isTvTizen()) await gate;
+        if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return null;
+        const tD0 = performance.now();
+        // Voix guide en mono sur Fire TV : moitié moins de mémoire et de travail de mixage.
+        const buffer = await decodeAudioBuffer(ctx, r.ab, { mono: isTvFire() });
+        const t2 = performance.now();
+        r.store();
+        return {
+          buffer,
+          timing: {
+            bytes: r.bytes,
+            fetchMs: Math.max(0, Math.round(t1 - t0)),
+            decodeMs: Math.max(0, Math.round(t2 - tD0)),
+            cached: r.cached,
+            prepared: false,
+          },
+        };
+      };
+      void run()
+        .then((res) => {
           if (guideLoadingRef.current?.token === token) guideLoadingRef.current = null;
-          if (!buffer || token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          if (!res || token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          const { buffer, timing } = res;
+          trackTimingsRef.current.voice = timing;
           vocalBufferRef.current = { songId: item.songId, buffer };
           guideLoadMsgRef.current = `chargée (${buffer.duration.toFixed(1)} s)`;
-          logTv('piste voix prête (Web Audio) :', buffer.duration.toFixed(1), 's', Math.round(buffer.sampleRate / 1000), 'kHz');
+          logTv('piste voix prête (Web Audio) :', buffer.duration.toFixed(1), 's', buffer.numberOfChannels, 'canal(aux)', Math.round(buffer.sampleRate / 1000), 'kHz');
           maybeStartVocal();
         })
         .catch((err: unknown) => {
@@ -1144,6 +1230,50 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         });
     },
     [decodeAudioBuffer, failGuide, initAudioEngine, maybeStartVocal, stopVocalSource],
+  );
+
+  /** Télécharge et décode à l'avance musique + voix de la chanson suivante (Fire TV, hors Tizen). */
+  const prepareSongFor = useCallback(
+    (item: QueueItem) => {
+      if (isTvTizen()) return;
+      if (!hasVocalsFor(item)) return;
+      if (musicBufferRef.current?.songId === item.songId && vocalBufferRef.current?.songId === item.songId) return;
+      const existing = preparedRef.current;
+      if (existing && existing.songId === item.songId) return;
+      const ctx = initAudioEngine();
+      if (!ctx) return;
+      logTv('préparation à l’avance de la chanson suivante :', item.title);
+      const safe = (p: Promise<{ buffer: AudioBuffer; timing: TrackTiming }>): Promise<PrepResult> =>
+        p.then(({ buffer, timing }) => ({ buffer, timing })).catch((err: unknown) => ({ buffer: null, error: (err as Error)?.message || 'erreur' }));
+      const entry: PreparedSong = {
+        songId: item.songId,
+        title: item.title,
+        music: null,
+        voice: null,
+        ready: false,
+        musicP: Promise.resolve({ buffer: null }),
+        voiceP: Promise.resolve({ buffer: null }),
+      };
+      // Remplace une éventuelle préparation précédente (la file a changé).
+      preparedRef.current = entry;
+      entry.musicP = safe(decodeTrack(ctx, instrumentalCorsUrl(item.songId), { prepared: true })).then((res) => {
+        entry.music = res.buffer;
+        entry.musicTiming = res.timing;
+        return res;
+      });
+      entry.voiceP = safe(decodeTrack(ctx, vocalsUrl(item.songId), { mono: isTvFire(), prepared: true })).then((res) => {
+        entry.voice = res.buffer;
+        entry.voiceTiming = res.timing;
+        return res;
+      });
+      void Promise.all([entry.musicP, entry.voiceP]).then(([m, v]) => {
+        entry.ready = !!(m.buffer && v.buffer);
+        if (preparedRef.current === entry) {
+          logTv(entry.ready ? 'chanson prête à l’avance :' : 'préparation incomplète :', item.title, entry.ready ? '' : m.error || v.error || '');
+        }
+      });
+    },
+    [decodeTrack, hasVocalsFor, initAudioEngine],
   );
 
   /** Relance la voix depuis l'écran TV (appelé dans un vrai geste utilisateur). */
@@ -1392,6 +1522,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       modeRef.current = wantVoice ? 'webaudio' : 'media';
       guideActiveRef.current = wantVoice;
       perfRef.current = { clickAt: performance.now(), musicStartMs: null, voiceStartMs: null };
+      trackTimingsRef.current = {};
       stopVocalSource();
       vocalStatsRef.current = { starts: 0, hard: 0, lastHardAt: -99, driftMs: 0 };
       musicLoadingRef.current = null;
@@ -1401,9 +1532,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       pausedPosRef.current = 0;
       musicEndedRef.current = false;
       if (!wantVoice) {
-        // On libère les tampons Web Audio de la chanson précédente.
+        // On libère les tampons Web Audio de la chanson précédente et toute préparation.
         musicBufferRef.current = null;
         vocalBufferRef.current = null;
+        preparedRef.current = null;
         guideLoadMsgRef.current = hasVocals ? 'jauge à 0 % — lecture média rapide' : 'pas de piste voix pour cette chanson';
         if (audioCtxRef.current && audioCtxRef.current.state === 'running') audioCtxRef.current.suspend().catch(() => undefined);
         startMediaFor(item, ++mediaLoadTokenRef.current);
@@ -1411,11 +1543,29 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         const voiceToken = ++guideLoadTokenRef.current;
         const musicToken = ++musicLoadTokenRef.current;
         initAudioEngine();
-        // Pré-roll : la musique démarre tout de suite en média pendant que le Web Audio décode
-        // l'instrumental ; dès qu'il est prêt, les deux pistes passent dans le même moteur.
-        startMediaFor(item, ++mediaLoadTokenRef.current, { preroll: true });
-        loadMusicFor(item, musicToken);
-        loadVocalsFor(item, voiceToken);
+        const prep = preparedRef.current;
+        const prepMatch = prep && prep.songId === item.songId ? prep : null;
+        // Une autre chanson était préparée : on libère ses tampons (la file a changé).
+        if (prep && !prepMatch) preparedRef.current = null;
+        if (prepMatch && prepMatch.music && prepMatch.voice) {
+          // Chanson préparée à l'avance (pendant la chanson précédente ou le décompte) :
+          // musique et voix démarrent ensemble, sans pré-roll ni décodage d'attente.
+          preparedRef.current = null;
+          musicBufferRef.current = { songId: item.songId, buffer: prepMatch.music };
+          vocalBufferRef.current = { songId: item.songId, buffer: prepMatch.voice };
+          trackTimingsRef.current.music = prepMatch.musicTiming;
+          trackTimingsRef.current.voice = prepMatch.voiceTiming;
+          guideLoadMsgRef.current = `chargée (${prepMatch.voice.duration.toFixed(1)} s)`;
+          logTv('chanson préparée à l’avance : démarrage direct musique + voix');
+          startMusicAt(0);
+        } else {
+          // Pré-roll : la musique démarre tout de suite en média pendant que le Web Audio décode
+          // l'instrumental ; dès qu'il est prêt, les deux pistes passent dans le même moteur.
+          // Instrumental déjà décodé par la préparation : pas besoin de pré-roll.
+          if (!(prepMatch && prepMatch.music)) startMediaFor(item, ++mediaLoadTokenRef.current, { preroll: true });
+          loadMusicFor(item, musicToken);
+          loadVocalsFor(item, voiceToken);
+        }
       }
       applyMusicVolume();
       applyGuideVolume();
@@ -1431,6 +1581,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       publish,
       saveAndSet,
       startMediaFor,
+      startMusicAt,
       stopMediaPlayback,
       stopMusicSource,
       stopVocalSource,
@@ -1466,12 +1617,18 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     setCountdown(null);
   }, []);
 
-  const beginCountdown = useCallback((item: QueueItem) => {
-    const cd = { item, endsAt: Date.now() + COUNTDOWN_MS };
-    countdownRef.current = cd;
-    setCountdown(cd);
-    setCdNow(Date.now());
-  }, []);
+  const beginCountdown = useCallback(
+    (item: QueueItem) => {
+      // Le décompte profite aussi à la préparation : la chanson suivante est téléchargée et
+      // décodée pendant les 3 secondes si elle ne l'était pas déjà.
+      prepareSongFor(item);
+      const cd = { item, endsAt: Date.now() + COUNTDOWN_MS };
+      countdownRef.current = cd;
+      setCountdown(cd);
+      setCdNow(Date.now());
+    },
+    [prepareSongFor],
+  );
 
   const playNext = useCallback(
     (completed: boolean) => {
@@ -1707,9 +1864,12 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     if (!nextItem) return;
     const delay = window.setTimeout(() => {
       if (prefetchingRef.current.has(nextItem.songId)) return;
+      const hasV = !!(nextItem.hasVocals || libraryRef.current.get(nextItem.songId)?.hasVocals);
+      // Hors Tizen, la préparation (décodage à l'avance) télécharge déjà les deux pistes :
+      // inutile de les retélécharger ici.
+      if (hasV && !isTvTizen()) return;
       prefetchingRef.current.add(nextItem.songId);
       logTv('préchargement de la chanson suivante :', nextItem.title);
-      const hasV = !!(nextItem.hasVocals || libraryRef.current.get(nextItem.songId)?.hasVocals);
       const jobs = [prefetchAudioUrl(instrumentalCorsUrl(nextItem.songId))];
       if (hasV) jobs.push(prefetchAudioUrl(vocalsUrl(nextItem.songId)));
       Promise.all(jobs).finally(() => prefetchingRef.current.delete(nextItem.songId));
@@ -1717,6 +1877,41 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return () => window.clearTimeout(delay);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.current?.uid, state?.queue?.[0]?.songId, state?.playing, state?.guide]);
+
+  // Préparation (téléchargement + décodage) de la chanson suivante à l'avance sur Fire TV et
+  // navigateurs récents : quand elle est prête, musique et voix démarrent ensemble.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (isTvTizen()) return;
+      const s = stateRef.current;
+      if (!s || !startedRef.current || s.pausedByAdmin) return;
+      if (!guideSupportedRef.current || normGuide(s.guide) <= 0) return;
+      const cd = countdownRef.current;
+      if (cd) {
+        prepareSongFor(cd.item);
+        return;
+      }
+      // Libère une préparation devenue inutile (chanson retirée de la file).
+      const prepNow = preparedRef.current;
+      if (prepNow) {
+        const wanted = s.queue[0]?.songId;
+        if (prepNow.songId !== wanted && prepNow.songId !== s.current?.songId) preparedRef.current = null;
+      }
+      const cur = s.current;
+      if (!cur) {
+        if (s.queue.length) prepareSongFor(s.queue[0]);
+        return;
+      }
+      // On n'anticipe que lorsque la chanson en cours joue déjà en Web Audio (musique + voix
+      // prêtes), pour ne pas ralentir son propre démarrage.
+      if (!musicSourceRef.current || !desiredPlayingRef.current) return;
+      if (musicBufferRef.current?.songId !== cur.songId) return;
+      if (vocalBufferRef.current?.songId !== cur.songId) return;
+      const next = s.queue[0];
+      if (next) prepareSongFor(next);
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [prepareSongFor]);
 
   // Diagnostic TV : petit bouton en bas ou touche « d » / « 0 » de la télécommande.
   const toggleDiag = useCallback(() => {
@@ -1768,6 +1963,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const mMs = perfRef.current.musicStartMs;
       const vMs = perfRef.current.voiceStartMs;
       const rate = ctx ? Math.round(ctx.sampleRate / 1000) : 0;
+      const timingM = trackTimingsRef.current.music;
+      const timingV = trackTimingsRef.current.voice;
+      const fmtTrack = (label: string, t?: TrackTiming) => {
+        if (!t) return `${label} —`;
+        const mb = (t.bytes / 1048576).toFixed(1).replace('.', ',');
+        return `${label} ${mb} Mo · téléch. ${t.fetchMs} ms · décodage ${t.decodeMs} ms${t.cached ? ' (cache)' : ''}${t.prepared ? ' (préparée à l’avance)' : ''}`;
+      };
+      const prepNow = preparedRef.current;
+      const prepText = prepNow
+        ? `${prepNow.title} : ${prepNow.ready ? 'prête (musique + voix)' : `en cours…${prepNow.music ? ' · musique ok' : ''}${prepNow.voice ? ' · voix ok' : ''}`}`
+        : 'aucune';
       setDiag({
         ctx: ctx ? `${ctx.state} · ${rate} kHz` : 'absent',
         engine:
@@ -1795,6 +2001,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         perf: `Démarrage : musique ${mMs != null ? mMs + ' ms' : '-'} · voix ${
           mode === 'media' ? 'non chargée (jauge 0 %)' : vMs != null ? vMs + ' ms' : 'en chargement'
         } · cache ${audioCacheStats.hits} lecture(s)`,
+        tracks: `${fmtTrack('musique', timingM)} · ${fmtTrack('voix', timingV)}`,
+        prep: prepText,
         status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
           guideNeedsGesture ? ' — appui requis' : ''
         }`,
@@ -2202,6 +2410,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   };
 
   const handleStart = () => {
+    // Un clic sur le bouton Démarrer remonte aussi au div parent : on ignore le second appel
+    // (sinon le déblocage média réinitialise le pré-roll qui vient de démarrer).
+    if (startedRef.current) return;
     // Débloque le Web Audio et l'élément média dans le geste utilisateur (télécommande OK / clic).
     logTv('Démarrer : déblocage du moteur Web Audio et du lecteur média');
     const ctx = initAudioEngine();
@@ -2465,6 +2676,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
                   <div>Mélange : {diag.ctx}</div>
                   <div>Moteur audio : {diag.engine}</div>
                   <div>{diag.perf}</div>
+                  <div>Temps pistes : {diag.tracks}</div>
+                  <div>Préparation : {diag.prep}</div>
                   <div>Piste voix : {diag.vocal}</div>
                   <div>Lecture voix : {diag.playback}</div>
                   <div>Gain voix : {diag.gain} ({diag.level})</div>
@@ -2551,7 +2764,7 @@ function StartGate({ room, conn, onStart }: { room: string; conn: ConnStatus; on
         <div className="brand-mark brand-mark-lg">K</div>
         <div className="tv-brand-name">Karaoké Maison</div>
       </div>
-      <button className="tv-start-btn" onClick={onStart} autoFocus>
+      <button className="tv-start-btn" onClick={(e) => { e.stopPropagation(); onStart(); }} autoFocus>
         <Icon name="play" size={44} />
         <span>Démarrer</span>
       </button>
