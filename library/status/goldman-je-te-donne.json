@@ -1,5 +1,6 @@
 {
   "id": "goldman-je-te-donne",
-  "updatedAt": "2027-01-01T10:02:15Z",
-  "status": "building"
+  "updatedAt": "2027-01-01T10:06:13Z",
+  "status": "error",
+  "message": "Téléchargement du lien YouTube fourni impossible : Erreur yt-dlp : [download] Got error: HTTPSConnection(host='rr2---sn-uphho-hqal.googlevideo.com', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable. Giving up after 10 retries — lien : https://music.youtube.com/watch?v=OfgtI6GvsDo"
 }
