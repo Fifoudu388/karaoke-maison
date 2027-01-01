@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T14:56:44Z",
+  "updatedAt": "2027-01-01T15:17:09Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -572,6 +572,25 @@
       "sizeBytes": 4122859,
       "vocalsFile": "aya-nakamura-copines.vocals.mp3",
       "vocalsSizeBytes": 2748607
+    },
+    {
+      "id": "teddybear-chaussures-roses",
+      "title": "Chaussures Roses",
+      "artist": "TeddyBear",
+      "duration": 201.3,
+      "audioFile": "teddybear-chaussures-roses.mp3",
+      "lyricsFile": "teddybear-chaussures-roses.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Chaussures Roses",
+      "sourceChannel": "TeddyBear",
+      "sourceUrl": "https://www.youtube.com/watch?v=ZojIsEly8XY",
+      "addedAt": "2027-01-01T15:16:43Z",
+      "sizeBytes": 4832560,
+      "vocalsFile": "teddybear-chaussures-roses.vocals.mp3",
+      "vocalsSizeBytes": 3221743
     }
   ]
 }
