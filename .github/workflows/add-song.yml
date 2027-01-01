@@ -127,3 +127,14 @@ jobs:
         env:
           SONG_ID: ${{ inputs.id }}
         run: python3 scripts/status.py --mode error --message "La chanson est prête mais la publication dans la bibliothèque a échoué. Réessaie."
+
+      - name: Nettoyer l'artefact temporaire
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            --jq '.artifacts[] | select(.name == "song-package") | .id' |
+          while read -r id; do
+            [ -n "$id" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
