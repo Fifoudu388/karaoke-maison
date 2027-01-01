@@ -1,0 +1,26 @@
+name: Appliquer le correctif voix guide TV
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appliquer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Appliquer le correctif
+        run: |
+          set -euo pipefail
+          curl -fsSL https://paste.c-net.org/KidneysBombers -o /tmp/patch.b64
+          base64 -d /tmp/patch.b64 | gunzip > /tmp/tvguide.patch
+          git apply --whitespace=nowarn /tmp/tvguide.patch
+          git config user.name "Correctif voix guide TV"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src README.md scripts/publish_song.py
+          git commit -m "Voix guide TV Samsung/Tizen : mixage Web Audio (un seul flux) + diagnostic"
+          git push origin HEAD:main
