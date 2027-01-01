@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T15:19:45Z",
+  "updatedAt": "2027-01-01T18:14:54Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -419,7 +419,10 @@
       "addedAt": "2027-01-01T10:00:20Z",
       "sizeBytes": 5530961,
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
-      "vocalsSizeBytes": 3687341
+      "vocalsSizeBytes": 3687341,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 97.3,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "goldman-je-te-donne",
@@ -449,7 +452,7 @@
       "lyricsFile": "cloclo-comme-dhabitude.json",
       "hasVocals": true,
       "hasLyrics": true,
-      "hasWordSync": false,
+      "hasWordSync": true,
       "source": "YouTube Music",
       "sourceTitle": "Comme d'habitude",
       "sourceChannel": "Claude François",
@@ -457,7 +460,11 @@
       "addedAt": "2027-01-01T10:14:02Z",
       "sizeBytes": 6005586,
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
-      "vocalsSizeBytes": 4003769
+      "vocalsSizeBytes": 4003769,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 92.2,
+      "lyricsGrade": "excellent",
+      "lyricsAlignedBy": "faster-whisper"
     },
     {
       "id": "suzane-champagne",
@@ -468,7 +475,7 @@
       "lyricsFile": "suzane-champagne.json",
       "hasVocals": true,
       "hasLyrics": true,
-      "hasWordSync": false,
+      "hasWordSync": true,
       "source": "YouTube Music",
       "sourceTitle": "Champagne",
       "sourceChannel": "Suzane",
@@ -476,7 +483,11 @@
       "addedAt": "2027-01-01T10:24:26Z",
       "sizeBytes": 4556697,
       "vocalsFile": "suzane-champagne.vocals.mp3",
-      "vocalsSizeBytes": 3037831
+      "vocalsSizeBytes": 3037831,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 86.4,
+      "lyricsGrade": "excellent",
+      "lyricsAlignedBy": "faster-whisper"
     },
     {
       "id": "ozone-dragostea-din-tei",
@@ -525,7 +536,7 @@
       "lyricsFile": "bourvil-la-tactique-du-gendarme.json",
       "hasVocals": true,
       "hasLyrics": true,
-      "hasWordSync": false,
+      "hasWordSync": true,
       "source": "YouTube Music",
       "sourceTitle": "Bourvil - La tactique du gendarme - Paroles (Lyrics)",
       "sourceChannel": "bourvil",
@@ -533,7 +544,11 @@
       "addedAt": "2027-01-01T13:45:30Z",
       "sizeBytes": 4316594,
       "vocalsFile": "bourvil-la-tactique-du-gendarme.vocals.mp3",
-      "vocalsSizeBytes": 2877768
+      "vocalsSizeBytes": 2877768,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 75.3,
+      "lyricsGrade": "bon",
+      "lyricsAlignedBy": "faster-whisper"
     },
     {
       "id": "keraconstantine-sommet-du-chaos",
