@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T21:09:28Z",
+  "updatedAt": "2027-01-01T21:16:31Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -326,9 +326,9 @@
       "sizeBytes": 4549189,
       "vocalsFile": "angele-balance-ton-quoi.vocals.mp3",
       "vocalsSizeBytes": 3032831,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 80.9,
-      "lyricsGrade": "bon"
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 98.5,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "hallyday-allumer-le-feu",
