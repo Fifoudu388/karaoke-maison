@@ -1,6 +1,5 @@
 {
   "id": "abba-dancing-queen",
-  "updatedAt": "2026-12-31T23:58:01Z",
-  "status": "error",
-  "message": "Téléchargement du lien YouTube fourni impossible : YT_COOKIES invalides/expirés : YouTube indique explicitement que les cookies du compte ne sont plus valides (ils ont probablement été renouvelés dans le navigateur). Réexporte cookies.txt depuis le navigateur connecté, remplace le secret YT_COOKIES, puis relance. Le fournisseur PO token bgutil ne peut pas remplacer une session cookies invalide. — "
+  "updatedAt": "2027-01-01T09:57:59Z",
+  "status": "building"
 }
