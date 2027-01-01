@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T18:14:54Z",
+  "updatedAt": "2027-01-01T18:27:16Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -17,7 +17,10 @@
       "sizeBytes": 5764170,
       "needsOfficialSource": true,
       "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des versions Live et 2019 y sont proposées"
+      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des versions Live et 2019 y sont proposées",
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 52.5,
+      "lyricsGrade": "moyen"
     },
     {
       "id": "toto-africa",
@@ -36,7 +39,10 @@
       "addedAt": "2026-12-31T20:45:54Z",
       "sizeBytes": 7103317,
       "vocalsFile": "toto-africa.vocals.mp3",
-      "vocalsSizeBytes": 4735576
+      "vocalsSizeBytes": 4735576,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 94.5,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "clara-luciani-la-grenade",
@@ -55,7 +61,10 @@
       "addedAt": "2026-12-31T20:50:48Z",
       "sizeBytes": 4669554,
       "vocalsFile": "clara-luciani-la-grenade.vocals.mp3",
-      "vocalsSizeBytes": 3113072
+      "vocalsSizeBytes": 3113072,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 96.5,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "indochine-laventurier",
@@ -74,7 +83,10 @@
       "addedAt": "2026-12-31T20:54:09Z",
       "sizeBytes": 5591779,
       "vocalsFile": "indochine-laventurier.vocals.mp3",
-      "vocalsSizeBytes": 3727888
+      "vocalsSizeBytes": 3727888,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 86.0,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "armanet-le-dernier-jour-du-disco",
@@ -93,7 +105,10 @@
       "addedAt": "2026-12-31T21:00:13Z",
       "sizeBytes": 4981786,
       "vocalsFile": "armanet-le-dernier-jour-du-disco.vocals.mp3",
-      "vocalsSizeBytes": 3321232
+      "vocalsSizeBytes": 3321232,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 92.9,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "mae-il-est-ou-le-bonheur",
@@ -112,7 +127,10 @@
       "addedAt": "2026-12-31T21:03:22Z",
       "sizeBytes": 6090875,
       "vocalsFile": "mae-il-est-ou-le-bonheur.vocals.mp3",
-      "vocalsSizeBytes": 4060636
+      "vocalsSizeBytes": 4060636,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 87.7,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "telephone-un-autre-monde",
@@ -131,7 +149,10 @@
       "addedAt": "2026-12-31T21:06:43Z",
       "sizeBytes": 6573579,
       "vocalsFile": "telephone-un-autre-monde.vocals.mp3",
-      "vocalsSizeBytes": 4382426
+      "vocalsSizeBytes": 4382426,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 95.9,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "brel-ne-me-quitte-pas",
@@ -150,7 +171,10 @@
       "addedAt": "2026-12-31T21:09:48Z",
       "sizeBytes": 5968576,
       "vocalsFile": "brel-ne-me-quitte-pas.vocals.mp3",
-      "vocalsSizeBytes": 3979088
+      "vocalsSizeBytes": 3979088,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 96.1,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "stromae-papaoutai",
@@ -169,7 +193,10 @@
       "addedAt": "2026-12-31T21:12:46Z",
       "sizeBytes": 5582369,
       "vocalsFile": "stromae-papaoutai.vocals.mp3",
-      "vocalsSizeBytes": 3721613
+      "vocalsSizeBytes": 3721613,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 89.2,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "piaf-la-vie-en-rose",
@@ -188,7 +215,10 @@
       "addedAt": "2026-12-31T21:15:18Z",
       "sizeBytes": 4483367,
       "vocalsFile": "piaf-la-vie-en-rose.vocals.mp3",
-      "vocalsSizeBytes": 2988952
+      "vocalsSizeBytes": 2988952,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 93.4,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "queen-bohemian-rhapsody",
@@ -207,7 +237,10 @@
       "addedAt": "2026-12-31T21:19:21Z",
       "sizeBytes": 8628671,
       "vocalsFile": "queen-bohemian-rhapsody.vocals.mp3",
-      "vocalsSizeBytes": 5752483
+      "vocalsSizeBytes": 5752483,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 91.7,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "aya-nakamura-djadja",
@@ -226,7 +259,10 @@
       "addedAt": "2026-12-31T21:25:24Z",
       "sizeBytes": 4201852,
       "vocalsFile": "aya-nakamura-djadja.vocals.mp3",
-      "vocalsSizeBytes": 2801269
+      "vocalsSizeBytes": 2801269,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 89.4,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "cabrel-je-laime-a-mourir",
@@ -245,7 +281,10 @@
       "addedAt": "2026-12-31T21:27:46Z",
       "sizeBytes": 3940454,
       "vocalsFile": "cabrel-je-laime-a-mourir.vocals.mp3",
-      "vocalsSizeBytes": 2627015
+      "vocalsSizeBytes": 2627015,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 96.2,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "aznavour-emmenez-moi",
@@ -264,7 +303,10 @@
       "addedAt": "2026-12-31T21:33:32Z",
       "sizeBytes": 5130358,
       "vocalsFile": "aznavour-emmenez-moi.vocals.mp3",
-      "vocalsSizeBytes": 3420276
+      "vocalsSizeBytes": 3420276,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 92.8,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "angele-balance-ton-quoi",
@@ -283,7 +325,10 @@
       "addedAt": "2026-12-31T21:36:22Z",
       "sizeBytes": 4549189,
       "vocalsFile": "angele-balance-ton-quoi.vocals.mp3",
-      "vocalsSizeBytes": 3032831
+      "vocalsSizeBytes": 3032831,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 80.9,
+      "lyricsGrade": "bon"
     },
     {
       "id": "hallyday-allumer-le-feu",
@@ -302,7 +347,10 @@
       "addedAt": "2026-12-31T21:42:52Z",
       "sizeBytes": 7902683,
       "vocalsFile": "hallyday-allumer-le-feu.vocals.mp3",
-      "vocalsSizeBytes": 5268493
+      "vocalsSizeBytes": 5268493,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 92.4,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "vianney-je-men-vais",
@@ -321,7 +369,10 @@
       "addedAt": "2026-12-31T21:45:41Z",
       "sizeBytes": 4772368,
       "vocalsFile": "vianney-je-men-vais.vocals.mp3",
-      "vocalsSizeBytes": 3181613
+      "vocalsSizeBytes": 3181613,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 95.5,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "louise-attaque-jtemmene-au-vent",
@@ -340,7 +391,10 @@
       "addedAt": "2026-12-31T21:48:27Z",
       "sizeBytes": 4429466,
       "vocalsFile": "louise-attaque-jtemmene-au-vent.vocals.mp3",
-      "vocalsSizeBytes": 2953023
+      "vocalsSizeBytes": 2953023,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 94.6,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "partenaire-particulier-partenaire-particulier",
@@ -362,7 +416,10 @@
       "vocalsSizeBytes": 3854552,
       "needsOfficialSource": true,
       "officialSourceStatus": "a_fournir",
-      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des reprises ou chaînes non officielles existent"
+      "needsOfficialReason": "Pas de version studio officielle dans YouTube Music : seules des reprises ou chaînes non officielles existent",
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 55.0,
+      "lyricsGrade": "moyen"
     },
     {
       "id": "sardou-les-lacs-du-connemara",
@@ -381,7 +438,10 @@
       "addedAt": "2026-12-31T21:55:52Z",
       "sizeBytes": 8668180,
       "vocalsFile": "sardou-les-lacs-du-connemara.vocals.mp3",
-      "vocalsSizeBytes": 5778826
+      "vocalsSizeBytes": 5778826,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 94.3,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "renaud-mistral-gagnant",
@@ -400,7 +460,10 @@
       "addedAt": "2026-12-31T22:33:10Z",
       "sizeBytes": 3984308,
       "vocalsFile": "renaud-mistral-gagnant.vocals.mp3",
-      "vocalsSizeBytes": 2656240
+      "vocalsSizeBytes": 2656240,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 89.7,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "abba-dancing-queen",
@@ -441,7 +504,10 @@
       "addedAt": "2027-01-01T10:11:12Z",
       "sizeBytes": 6371073,
       "vocalsFile": "goldman-je-te-donne.vocals.mp3",
-      "vocalsSizeBytes": 4247421
+      "vocalsSizeBytes": 4247421,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 98.9,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "cloclo-comme-dhabitude",
@@ -485,7 +551,7 @@
       "vocalsFile": "suzane-champagne.vocals.mp3",
       "vocalsSizeBytes": 3037831,
       "lyricsSource": "lrclib",
-      "lyricsQuality": 86.4,
+      "lyricsQuality": 89.8,
       "lyricsGrade": "excellent",
       "lyricsAlignedBy": "faster-whisper"
     },
@@ -506,7 +572,10 @@
       "addedAt": "2027-01-01T10:42:10Z",
       "sizeBytes": 5171105,
       "vocalsFile": "ozone-dragostea-din-tei.vocals.mp3",
-      "vocalsSizeBytes": 3447439
+      "vocalsSizeBytes": 3447439,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 99.5,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "mauvais-djo-maladie",
@@ -525,7 +594,10 @@
       "addedAt": "2027-01-01T11:52:26Z",
       "sizeBytes": 4609362,
       "vocalsFile": "mauvais-djo-maladie.vocals.mp3",
-      "vocalsSizeBytes": 3072942
+      "vocalsSizeBytes": 3072942,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 93.7,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "bourvil-la-tactique-du-gendarme",
@@ -546,8 +618,8 @@
       "vocalsFile": "bourvil-la-tactique-du-gendarme.vocals.mp3",
       "vocalsSizeBytes": 2877768,
       "lyricsSource": "lrclib",
-      "lyricsQuality": 75.3,
-      "lyricsGrade": "bon",
+      "lyricsQuality": 87.9,
+      "lyricsGrade": "excellent",
       "lyricsAlignedBy": "faster-whisper"
     },
     {
@@ -567,7 +639,10 @@
       "addedAt": "2027-01-01T13:50:58Z",
       "sizeBytes": 2146132,
       "vocalsFile": "keraconstantine-sommet-du-chaos.vocals.mp3",
-      "vocalsSizeBytes": 1430793
+      "vocalsSizeBytes": 1430793,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 94.8,
+      "lyricsGrade": "excellent"
     },
     {
       "id": "aya-nakamura-copines",
@@ -586,7 +661,10 @@
       "addedAt": "2027-01-01T14:56:28Z",
       "sizeBytes": 4122859,
       "vocalsFile": "aya-nakamura-copines.vocals.mp3",
-      "vocalsSizeBytes": 2748607
+      "vocalsSizeBytes": 2748607,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 80.8,
+      "lyricsGrade": "bon"
     },
     {
       "id": "teddybear-chaussures-roses",
@@ -605,7 +683,10 @@
       "addedAt": "2027-01-01T15:16:43Z",
       "sizeBytes": 4832560,
       "vocalsFile": "teddybear-chaussures-roses.vocals.mp3",
-      "vocalsSizeBytes": 3221743
+      "vocalsSizeBytes": 3221743,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 79.5,
+      "lyricsGrade": "bon"
     },
     {
       "id": "mauvais-djo-12",
@@ -624,7 +705,10 @@
       "addedAt": "2027-01-01T15:19:22Z",
       "sizeBytes": 4050128,
       "vocalsFile": "mauvais-djo-12.vocals.mp3",
-      "vocalsSizeBytes": 2700118
+      "vocalsSizeBytes": 2700118,
+      "lyricsSource": "lrclib",
+      "lyricsQuality": 92.2,
+      "lyricsGrade": "excellent"
     }
   ]
 }
