@@ -1,0 +1,68 @@
+name: Réaligner les paroles d'un titre
+
+on:
+  workflow_dispatch:
+    inputs:
+      titre:
+        description: "Titre, artiste ou identifiant (ex : Balance ton quoi, Africa, Suzane…)"
+        required: false
+        default: ""
+        type: string
+      tout_reconstruire:
+        description: "Tout reconstruire (facultatif) — ignore le titre ci-dessus"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  realigner:
+    name: Réaligner les paroles (piste voix + faster-whisper)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Outils (ffmpeg, PyYAML, faster-whisper)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet pyyaml faster-whisper
+
+      - name: Réaligner les paroles
+        id: realign
+        env:
+          TITRE: ${{ inputs.titre }}
+          TOUT: ${{ inputs.tout_reconstruire }}
+          WHISPER_MODEL: base
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/realign_lyrics.py
+
+      - name: Publier les paroles réalignées
+        run: |
+          git config user.name "Bibliothèque karaoké"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add library/lyrics library/index.json
+          if git diff --cached --quiet; then
+            echo "Aucune parole modifiée."
+            exit 0
+          fi
+          git commit -m "Paroles : réalignement complet (workflow manuel)"
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push refusé, nouvelle tentative..."
+            sleep $((i * 3))
+            git fetch origin main
+            git rebase origin/main || true
+          done
+          echo "Impossible de pousser les paroles réalignées." >&2
+          exit 1
