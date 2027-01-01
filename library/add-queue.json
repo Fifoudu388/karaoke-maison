@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T14:53:38Z",
+  "updatedAt": "2027-01-01T14:54:18Z",
   "entries": [
     {
       "key": "53154721185-1",
       "createdAt": "2027-01-01T14:53:38Z",
-      "updatedAt": "2027-01-01T14:53:38Z",
+      "updatedAt": "2027-01-01T14:54:18Z",
       "batchId": "53154721185",
       "index": 1,
       "link": "https://www.youtube.com/watch?v=ZZkinBwX2Ao",
-      "status": "waiting",
+      "status": "building",
       "message": "",
       "title": "",
       "artist": "",
