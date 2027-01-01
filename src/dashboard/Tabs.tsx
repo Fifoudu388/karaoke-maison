@@ -7,6 +7,60 @@ import type { Dash } from './shared';
 import { SongRow, useCopy } from './SongRow';
 
 // ---------------------------------------------------------------------------
+// File d'ajouts (liens collés dans Actions → Ajouter une chanson)
+// ---------------------------------------------------------------------------
+const ADDQ_LABEL: Record<string, string> = {
+  waiting: 'En attente',
+  building: 'En cours',
+  ready: 'Prêt',
+  error: 'Échec',
+  already: 'Déjà présente',
+  duplicate: 'Doublon',
+};
+
+export function AddQueueCard({ dash }: { dash: Dash }) {
+  const entries = dash.addQueue ?? [];
+  if (!entries.length) return null;
+  const active = entries.filter((e) => e.status === 'waiting' || e.status === 'building');
+  const finished = entries
+    .filter((e) => e.status !== 'waiting' && e.status !== 'building')
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .slice(0, 6);
+  const shown = [...active, ...finished];
+  return (
+    <div className="addq-card">
+      <div className="addq-head">
+        <div className="section-label">
+          <Icon name="sparkles" size={15} /> File d'ajouts{' '}
+          <span className="count">{active.length > 0 ? `${active.length} en cours` : shown.length}</span>
+        </div>
+        <button className="icon-btn" title="Actualiser la file d'ajouts" onClick={() => dash.refreshAddQueue()}>
+          <Icon name="refresh" size={16} />
+        </button>
+      </div>
+      <div className="addq-sub">Chaque lien est préparé l'un après l'autre (Actions → Ajouter une chanson).</div>
+      {shown.map((e) => {
+        const label = ADDQ_LABEL[e.status] || e.status;
+        const name = e.title ? `${e.title}${e.artist ? ` — ${e.artist}` : ''}` : e.link;
+        return (
+          <div key={e.key} className={`addq-row addq-${e.status}`}>
+            <span className={`addq-pill addq-pill-${e.status}`}>
+              {e.status === 'building' ? <Icon name="sparkles" size={11} className="spin-slow" /> : null}
+              {label}
+            </span>
+            <div className="addq-main">
+              <div className="addq-title">{name}</div>
+              {e.title ? <div className="addq-link">{e.link}</div> : null}
+              {e.message ? <div className="addq-message">{e.message}</div> : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // File d'attente + demandes en préparation
 // ---------------------------------------------------------------------------
 export function PendingCard({ item, dash, admin }: { item: PendingItem; dash: Dash; admin: boolean }) {
@@ -94,6 +148,8 @@ export function QueueList({ dash, admin }: { dash: Dash; admin: boolean }) {
           ) : null}
         </div>
       ) : null}
+      <AddQueueCard dash={dash} />
+
       {pending.length > 0 ? (
         <div className="pending-section">
           <div className="section-label">
@@ -308,6 +364,8 @@ export function SearchTab({ dash }: { dash: Dash }) {
         </span>
         <Icon name="chevronRight" size={20} />
       </button>
+
+      <AddQueueCard dash={dash} />
 
       <div className="list-toolbar">
         <div className="list-count">

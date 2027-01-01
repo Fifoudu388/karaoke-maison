@@ -58,6 +58,10 @@ export function libraryIndexUrl(): string {
   return `${LIBRARY_BASE}/index.json?t=${Date.now()}`;
 }
 
+export function addQueueUrl(): string {
+  return `${LIBRARY_BASE}/add-queue.json?t=${Date.now()}`;
+}
+
 export function appBaseUrl(): string {
   return window.location.origin + window.location.pathname;
 }

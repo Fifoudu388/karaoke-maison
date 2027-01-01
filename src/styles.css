@@ -3988,3 +3988,121 @@ input::placeholder {
     opacity: 1;
   }
 }
+
+/* File d'ajouts (liens collés dans Actions → Ajouter une chanson) */
+.addq-card {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(139, 124, 255, 0.07);
+  border: 1px solid rgba(139, 124, 255, 0.22);
+}
+
+.addq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.addq-sub {
+  font-size: 12px;
+  color: var(--muted-2);
+  margin: 2px 0 8px;
+}
+
+.addq-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.addq-row:first-of-type {
+  border-top: 0;
+}
+
+.addq-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(139, 124, 255, 0.16);
+  color: var(--accent-2);
+}
+
+.addq-pill-waiting {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+}
+
+.addq-pill-building {
+  background: rgba(139, 124, 255, 0.22);
+  color: #d9d4ff;
+}
+
+.addq-pill-ready {
+  background: rgba(76, 217, 150, 0.16);
+  color: #8ef0b8;
+}
+
+.addq-pill-error {
+  background: rgba(255, 107, 132, 0.16);
+  color: #ffc2cd;
+}
+
+.addq-pill-already,
+.addq-pill-duplicate {
+  background: rgba(255, 196, 92, 0.14);
+  color: #ffd98f;
+}
+
+.addq-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.addq-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.addq-link {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.addq-message {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.addq-error .addq-message {
+  color: #ffc2cd;
+}
+
+.modal-note {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(139, 124, 255, 0.1);
+  border: 1px solid rgba(139, 124, 255, 0.22);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}

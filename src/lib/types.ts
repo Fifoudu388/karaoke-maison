@@ -47,6 +47,27 @@ export type HistoryItem = {
 
 export type PendingStatus = 'waiting' | 'building' | 'error';
 
+export type AddQueueStatus = 'waiting' | 'building' | 'ready' | 'error' | 'already' | 'duplicate';
+
+export type AddQueueEntry = {
+  key: string;
+  batchId?: string;
+  index?: number;
+  link: string;
+  status: AddQueueStatus;
+  message?: string;
+  title?: string;
+  artist?: string;
+  id?: string;
+  duration?: number;
+  hasVocals?: boolean;
+  hasLyrics?: boolean;
+  hasWordSync?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  runUrl?: string;
+};
+
 export type PendingItem = {
   id: string;
   songId: string;

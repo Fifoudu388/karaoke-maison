@@ -165,6 +165,10 @@ export function AddSongModal({
         </div>
 
         <div className="modal-body">
+          <p className="modal-note">
+            Plusieurs liens d'un coup ? Dans GitHub : onglet Actions → Ajouter une chanson, colle tous les liens (un par ligne).
+            Ils sont préparés l'un après l'autre et suivis dans « File d'ajouts ».
+          </p>
           <label className="field">
             <span className="field-label">Artiste</span>
             <div className="field-input">

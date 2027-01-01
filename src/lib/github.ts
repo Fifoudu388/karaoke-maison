@@ -1,5 +1,5 @@
-import { LIBRARY_BASE, OWNER, REPO, WORKFLOWS, libraryIndexUrl, statusUrl } from './config';
-import type { Library } from './types';
+import { LIBRARY_BASE, OWNER, REPO, WORKFLOWS, addQueueUrl, libraryIndexUrl, statusUrl } from './config';
+import type { AddQueueEntry, Library } from './types';
 
 export async function fetchLibrary(): Promise<Library> {
   const res = await fetch(libraryIndexUrl(), { cache: 'no-store' });
@@ -7,6 +7,19 @@ export async function fetchLibrary(): Promise<Library> {
   const data = (await res.json()) as Library;
   if (!data || !Array.isArray(data.songs)) throw new Error('Bibliothèque illisible');
   return data;
+}
+
+/** File d'ajouts (library/add-queue.json) : état de chaque lien traité par Actions. */
+export async function fetchAddQueue(): Promise<AddQueueEntry[]> {
+  try {
+    const res = await fetch(addQueueUrl(), { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { entries?: unknown };
+    if (!data || !Array.isArray(data.entries)) return [];
+    return (data.entries as AddQueueEntry[]).filter((e) => e && typeof e === 'object' && typeof e.key === 'string');
+  } catch {
+    return [];
+  }
 }
 
 export type BuildStatus = { status: string; message?: string; updatedAt?: string };

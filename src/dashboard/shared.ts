@@ -1,4 +1,4 @@
-import type { KaraokeState, Library, PendingItem, Playlist, Settings, Song } from '../lib/types';
+import type { AddQueueEntry, KaraokeState, Library, PendingItem, Playlist, Settings, Song } from '../lib/types';
 
 export type RemoteState = { state: KaraokeState; at: number };
 
@@ -20,6 +20,9 @@ export type Dash = {
   libraryLoading: boolean;
   libraryError: string | null;
   refreshLibrary: () => Promise<void>;
+  /** File d'ajouts Actions (liens en attente / en cours / prêts / échecs). */
+  addQueue: AddQueueEntry[];
+  refreshAddQueue: () => Promise<void>;
   remote: RemoteState | null;
   tvOnline: boolean;
   connected: number;

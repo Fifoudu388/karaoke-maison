@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_BROKERS, WORKFLOWS } from '../lib/config';
-import { dispatchAddSong, fetchLibrary } from '../lib/github';
+import { dispatchAddSong, fetchAddQueue, fetchLibrary } from '../lib/github';
 import { RoomLink } from '../lib/mqtt';
-import type { KaraokeState, Library, PendingItem, Playlist, Settings, Song } from '../lib/types';
+import type { AddQueueEntry, KaraokeState, Library, PendingItem, Playlist, Settings, Song } from '../lib/types';
 import { Icon, toast, Toaster, type IconName } from '../lib/ui';
 import {
   clamp, clearAdminKey, deviceLabel, hashAdminKey, loadAdminKey, loadFavorites, loadPlaylists, loadSettings, makeAdminKey,
@@ -80,6 +80,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
   const [library, setLibrary] = useState<Library>(loadCachedLibrary);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [addQueue, setAddQueue] = useState<AddQueueEntry[]>([]);
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylists);
   const [addModal, setAddModal] = useState<{ open: boolean; prefill?: { artist?: string; title?: string; link?: string } }>({ open: false });
@@ -235,6 +236,28 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
     const id = window.setInterval(refreshLibrary, 45000);
     return () => window.clearInterval(id);
   }, [refreshLibrary]);
+
+  // ---- File d'ajouts (liens collés dans Actions → Ajouter une chanson) ----
+  const refreshAddQueue = useCallback(async () => {
+    setAddQueue(await fetchAddQueue());
+  }, []);
+
+  useEffect(() => {
+    refreshAddQueue();
+    const id = window.setInterval(refreshAddQueue, 15000);
+    return () => window.clearInterval(id);
+  }, [refreshAddQueue]);
+
+  // Dès qu'un ajout de la file est prêt, recharge la bibliothèque pour le voir tout de suite.
+  useEffect(() => {
+    const readyIds = addQueue.filter((e) => e.status === 'ready' && e.id).map((e) => e.id as string);
+    if (!readyIds.length) return;
+    const known = new Set(library.songs.map((s) => s.id));
+    if (readyIds.some((id) => !known.has(id))) {
+      const t = window.setTimeout(() => refreshLibrary(), 400);
+      return () => window.clearTimeout(t);
+    }
+  }, [addQueue, library, refreshLibrary]);
 
   const state = remote?.state ?? null;
   remoteStateRef.current = state;
@@ -549,6 +572,8 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
       libraryLoading,
       libraryError,
       refreshLibrary,
+      addQueue,
+      refreshAddQueue,
       remote,
       tvOnline,
       connected,
@@ -584,7 +609,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
       setOpenPlaylistId,
     }),
     [
-      settings, myName, library, libraryLoading, libraryError, refreshLibrary, remote, tvOnline, connected, favorites, playlists,
+      settings, myName, library, libraryLoading, libraryError, refreshLibrary, addQueue, refreshAddQueue, remote, tvOnline, connected, favorites, playlists,
       isRoomAdmin, adminKey, claimAdmin, releaseAdmin, send,
       isFavorite, toggleFavorite, addToQueue, playNow, requestNewSong, retryPending, dismissPending, createPlaylist, deletePlaylist,
       renamePlaylist, togglePlaylistSong, queuePlaylist, openAddSong, updateSettings, leaveRoom, openPlaylistId,
