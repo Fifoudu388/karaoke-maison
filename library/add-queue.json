@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T14:54:18Z",
+  "updatedAt": "2027-01-01T14:54:26Z",
   "entries": [
     {
       "key": "53154721185-1",
       "createdAt": "2027-01-01T14:53:38Z",
-      "updatedAt": "2027-01-01T14:54:18Z",
+      "updatedAt": "2027-01-01T14:54:26Z",
       "batchId": "53154721185",
       "index": 1,
       "link": "https://www.youtube.com/watch?v=ZZkinBwX2Ao",
-      "status": "building",
-      "message": "",
-      "title": "",
-      "artist": "",
-      "id": "",
+      "status": "already",
+      "message": "Déjà dans la bibliothèque : « La tactique du gendarme » — Bourvil",
+      "title": "La tactique du gendarme",
+      "artist": "Bourvil",
+      "id": "bourvil-la-tactique-du-gendarme",
       "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
     },
     {
