@@ -151,7 +151,20 @@ function toggleTvFullscreen() {
 }
 
 const MEDIA_UNLOCK_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
-const AUDIO_CACHE = 'km-audio-v2';
+/** Version du cache audio : changer le nom abandonne les anciennes entrées (dont une entrée abîmée par un crash). */
+const AUDIO_CACHE = 'km-audio-v3';
+const OLD_AUDIO_CACHE = 'km-audio-v2';
+if (typeof caches !== 'undefined') {
+  try {
+    void caches.delete(OLD_AUDIO_CACHE).catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
+}
+/** PCM décodé estimé (instrumental stéréo + voix mono, Float32 à 44,1 kHz) : octets par seconde de chanson. */
+const PCM_BYTES_PER_SEC = 44100 * 4 * 3;
+/** Plafond mémoire Fire TV : au-delà, la chanson suivante n'est pas décodée pendant la chanson en cours. */
+const FIRE_PREPARE_MAX_BYTES = 185 * 1024 * 1024;
 /** Tizen : contexte à 44,1 kHz, le débit natif des MP3, pour éviter un rééchantillonnage coûteux au décodage.
  *  (Un contexte à 32 kHz réduisait la mémoire mais ralentissait le décodage d'environ 2x sur CPU bridé.) */
 const TIZEN_SAMPLE_RATE = 44100;
@@ -174,10 +187,18 @@ async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: (
     try {
       const hit = await cache.match(url);
       if (hit) {
-        audioCacheStats.hits += 1;
-        logTv('cache audio :', url.split('/').pop());
         const ab = await hit.arrayBuffer();
-        return { ab, store: () => undefined, bytes: ab.byteLength, cached: true };
+        const declared = Number(hit.headers.get('X-Audio-Size') || 0);
+        // Entrée tronquée ou corrompue (crash du navigateur pendant l'écriture) : on la jette et on retélécharge.
+        if (ab.byteLength > 1000 && (!declared || declared === ab.byteLength)) {
+          audioCacheStats.hits += 1;
+          logTv('cache audio :', url.split('/').pop());
+          return { ab, store: () => undefined, bytes: ab.byteLength, cached: true };
+        }
+        logTv('cache audio invalide, entrée supprimée :', url.split('/').pop());
+        await cache.delete(url);
+      } else {
+        audioCacheStats.hits += 0;
       }
     } catch {
       /* cache illisible : on repasse par le réseau */
@@ -205,7 +226,15 @@ async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: (
     window.setTimeout(() => {
       try {
         void c
-          .put(url, new Response(data, { headers: { 'Content-Type': 'audio/mpeg' } }))
+          .put(
+            url,
+            new Response(data, {
+              headers: {
+                'Content-Type': 'audio/mpeg',
+                'X-Audio-Size': String(data.byteLength),
+              },
+            }),
+          )
           .then(() => pruneAudioCache(c))
           .catch(() => undefined);
       } catch {
@@ -214,6 +243,16 @@ async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: (
     }, 2500);
   };
   return { ab, store, bytes: ab.byteLength, cached: false };
+}
+
+async function evictAudioCache(url: string): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const cache = await caches.open(AUDIO_CACHE);
+    await cache.delete(url);
+  } catch {
+    /* ignore */
+  }
 }
 
 async function pruneAudioCache(cache: Cache): Promise<void> {
@@ -433,6 +472,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const trackTimingsRef = useRef<{ music?: TrackTiming; voice?: TrackTiming }>({});
   // Chanson suivante préparée à l'avance (musique + voix décodées) pour démarrer sans attente.
   const preparedRef = useRef<PreparedSong | null>(null);
+  // Dernière chanson dont la préparation à l'avance a été différée faute de mémoire (log une seule fois).
+  const prepareDeferredRef = useRef<string | null>(null);
 
   const saveAndSet = useCallback((next: KaraokeState) => {
     stateRef.current = next;
@@ -603,13 +644,22 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return task();
   }, []);
 
-  /** Télécharge et décode une piste en mesurant le téléchargement et le décodage (diagnostic). */
+  /** Télécharge et décode une piste ; si une entrée de cache est corrompue, l'efface et réessaie une fois par le réseau. */
   const decodeTrack = useCallback(
     async (ctx: AudioContext, url: string, opts?: { mono?: boolean; prepared?: boolean }): Promise<{ buffer: AudioBuffer; timing: TrackTiming }> => {
       const t0 = performance.now();
-      const r = await readAudioCached(url);
+      let r = await readAudioCached(url);
       const t1 = performance.now();
-      const buffer = await decodeAudioBuffer(ctx, r.ab, { mono: !!opts?.mono });
+      let buffer: AudioBuffer;
+      try {
+        buffer = await decodeAudioBuffer(ctx, r.ab, { mono: !!opts?.mono });
+      } catch (err) {
+        await evictAudioCache(url);
+        if (!r.cached) throw err;
+        logTv('cache audio corrompu, nouvel essai réseau :', url.split('/').pop());
+        r = await readAudioCached(url);
+        buffer = await decodeAudioBuffer(ctx, r.ab, { mono: !!opts?.mono });
+      }
       const t2 = performance.now();
       r.store();
       return {
@@ -1191,20 +1241,23 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       // Sinon : téléchargement immédiat ; sur Tizen le décodage attend l'instrumental,
       // sur Fire TV / navigateur récent musique et voix se décodent en parallèle.
       const prep = preparedRef.current && preparedRef.current.songId === item.songId ? preparedRef.current : null;
-      const run = async (): Promise<{ buffer: AudioBuffer; timing: TrackTiming } | null> => {
-        if (prep) {
-          const res = await prep.voiceP;
-          if (res.buffer) return { buffer: res.buffer, timing: res.timing as TrackTiming };
-          // Préparation en échec : on retente directement ci-dessous.
-        }
+      const decodeOnce = async (retry: boolean): Promise<{ buffer: AudioBuffer; timing: TrackTiming } | null> => {
         const t0 = performance.now();
-        const r = await readAudioCached(url);
+        let r = await readAudioCached(url);
         const t1 = performance.now();
         if (isTvTizen()) await gate;
         if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return null;
         const tD0 = performance.now();
-        // Voix guide en mono sur Fire TV : moitié moins de mémoire et de travail de mixage.
-        const buffer = await decodeAudioBuffer(ctx, r.ab, { mono: isTvFire() });
+        let buffer: AudioBuffer;
+        try {
+          // Voix guide en mono sur Fire TV : moitié moins de mémoire et de travail de mixage.
+          buffer = await decodeAudioBuffer(ctx, r.ab, { mono: isTvFire() });
+        } catch (err) {
+          await evictAudioCache(url);
+          if (!r.cached || retry) throw err;
+          logTv('cache audio corrompu, nouvel essai réseau :', url.split('/').pop());
+          return decodeOnce(true);
+        }
         const t2 = performance.now();
         r.store();
         return {
@@ -1217,6 +1270,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
             prepared: false,
           },
         };
+      };
+      const run = async (): Promise<{ buffer: AudioBuffer; timing: TrackTiming } | null> => {
+        if (prep) {
+          const res = await prep.voiceP;
+          if (res.buffer) return { buffer: res.buffer, timing: res.timing as TrackTiming };
+          // Préparation en échec : on retente directement ci-dessous.
+        }
+        return decodeOnce(false);
       };
       void run()
         .then((res) => {
@@ -1248,6 +1309,27 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       if (musicBufferRef.current?.songId === item.songId && vocalBufferRef.current?.songId === item.songId) return;
       const existing = preparedRef.current;
       if (existing && existing.songId === item.songId) return;
+      // Fire TV : ne jamais garder deux grosses chansons décodées en mémoire à la fois (Silk peut être tué
+      // par manque de mémoire). Si la chanson en cours + la suivante dépassent le plafond, la suivante
+      // sera préparée pendant les 3 secondes du décompte, une fois les tampons de la chanson en cours libérés.
+      if (isTvFire()) {
+        const curBytes =
+          (musicBufferRef.current?.buffer.duration ?? 0) * 44100 * 4 * 2 +
+          (vocalBufferRef.current?.buffer.duration ?? 0) * 44100 * 4;
+        const durNext = Number(item.duration) || libraryRef.current.get(item.songId)?.duration || 0;
+        const nextBytes = durNext * PCM_BYTES_PER_SEC;
+        if (curBytes > 0 && curBytes + nextBytes > FIRE_PREPARE_MAX_BYTES) {
+          if (prepareDeferredRef.current !== item.songId) {
+            prepareDeferredRef.current = item.songId;
+            logTv(
+              'préparation à l’avance différée (mémoire Fire TV) :',
+              item.title,
+              `~${Math.round((curBytes + nextBytes) / 1048576)} Mo`,
+            );
+          }
+          return;
+        }
+      }
       const ctx = initAudioEngine();
       if (!ctx) return;
       logTv('préparation à l’avance de la chanson suivante :', item.title);
