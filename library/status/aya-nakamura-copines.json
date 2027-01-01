@@ -1,0 +1,6 @@
+{
+  "id": "aya-nakamura-copines",
+  "updatedAt": "2027-01-01T13:15:04Z",
+  "status": "error",
+  "message": "Téléchargement du lien YouTube fourni impossible : Erreur yt-dlp : ERROR: unable to download video data: HTTP Error 403: Forbidden — lien : https://www.youtube.com/watch?v=zHzuOWK6pQI"
+}
