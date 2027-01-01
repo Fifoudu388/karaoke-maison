@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:51:43Z",
+  "updatedAt": "2027-01-01T11:52:58Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -496,6 +496,25 @@
       "sizeBytes": 5171105,
       "vocalsFile": "ozone-dragostea-din-tei.vocals.mp3",
       "vocalsSizeBytes": 3447439
+    },
+    {
+      "id": "mauvais-djo-maladie",
+      "title": "Maladie",
+      "artist": "Mauvais djo",
+      "duration": 192.0,
+      "audioFile": "mauvais-djo-maladie.mp3",
+      "lyricsFile": "mauvais-djo-maladie.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Maladie",
+      "sourceChannel": "Mauvais djo",
+      "sourceUrl": "https://www.youtube.com/watch?v=cFqy4KViTcI",
+      "addedAt": "2027-01-01T11:52:26Z",
+      "sizeBytes": 4609362,
+      "vocalsFile": "mauvais-djo-maladie.vocals.mp3",
+      "vocalsSizeBytes": 3072942
     }
   ]
 }
