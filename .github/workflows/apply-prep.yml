@@ -1,0 +1,29 @@
+name: Appliquer correctif préparation voix
+
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: URL du payload
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Appliquer les fichiers
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+        run: |
+          curl -fsSL "$PAYLOAD" -o /tmp/p.b64
+          base64 -d /tmp/p.b64 -o /tmp/p.tgz
+          tar xzf /tmp/p.tgz -C .
+          git config user.name "freebuff"
+          git config user.email "freebuff@users.noreply.github.com"
+          git add README.md src/tv/TVScreen.tsx
+          git commit -m "Fire TV : préparation de la voix à l'avance et décodage parallèle"
+          git push origin HEAD:main
