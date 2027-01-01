@@ -2505,6 +2505,7 @@ input::placeholder {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  pointer-events: none;
   background:
     radial-gradient(1000px 620px at 78% 12%, hsla(calc(var(--hue, 255) * 1deg), 80%, 58%, 0.2), transparent 65%),
     radial-gradient(900px 620px at 12% 92%, rgba(106, 87, 255, 0.22), transparent 62%),
@@ -2512,9 +2513,9 @@ input::placeholder {
 }
 
 .tv .blob {
-  opacity: 0.5;
-  filter: blur(110px);
-  will-change: transform;
+  /* Dégradé radial déjà doux : pas de flou GPU ni d'animation continue (Tizen fluide). */
+  opacity: 0.48;
+  pointer-events: none;
 }
 
 .tv .blob-1 {
@@ -2523,7 +2524,6 @@ input::placeholder {
   top: -16vw;
   right: -8vw;
   background: radial-gradient(circle at 35% 35%, hsl(calc(var(--hue, 255) * 1deg), 92%, 66%), transparent 66%);
-  animation: tvFloat1 14s ease-in-out infinite alternate;
 }
 
 .tv .blob-2 {
@@ -2532,7 +2532,6 @@ input::placeholder {
   bottom: -18vw;
   left: -8vw;
   background: radial-gradient(circle at 60% 40%, #6a57ff, transparent 66%);
-  animation: tvFloat2 18s ease-in-out infinite alternate;
 }
 
 .tv .blob-3 {
@@ -2542,7 +2541,6 @@ input::placeholder {
   left: 40%;
   background: radial-gradient(circle at 50% 50%, hsl(calc((var(--hue, 255) + 60) * 1deg), 85%, 62%), transparent 66%);
   opacity: 0.3;
-  animation: tvFloat3 22s ease-in-out infinite alternate;
 }
 
 @keyframes tvFloat1 {
@@ -2568,8 +2566,7 @@ input::placeholder {
   inset: 0;
   background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
   background-size: 4px 4px;
-  opacity: 0.35;
-  mix-blend-mode: overlay;
+  opacity: 0.2;
 }
 
 /* ---- Start gate ---- */
@@ -2987,7 +2984,7 @@ input::placeholder {
   line-height: 1.08;
   letter-spacing: -0.025em;
   max-width: 94vw;
-  animation: lineIn 0.42s cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: lineIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
   text-wrap: balance;
 }
 
@@ -2995,12 +2992,10 @@ input::placeholder {
   from {
     opacity: 0;
     transform: translateY(0.35em) scale(0.97);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: blur(0);
   }
 }
 
@@ -3015,8 +3010,7 @@ input::placeholder {
 
 .word {
   display: inline-block;
-  transition: color 0.12s linear, transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1), text-shadow 0.16s ease, opacity 0.2s ease;
-  will-change: transform;
+  transition: color 0.12s linear, transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s ease;
 }
 
 .word-todo {
@@ -3208,10 +3202,13 @@ input::placeholder {
 
 .tv-bar-fill {
   height: 100%;
+  width: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent-3), var(--accent), #d3cbff);
   box-shadow: 0 0 18px var(--accent-glow);
-  transition: width 0.25s linear;
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 0.3s linear;
 }
 
 .tv-nextup {

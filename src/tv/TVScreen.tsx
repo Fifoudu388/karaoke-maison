@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { APP_VERSION, DEFAULT_BROKERS, instrumentalCorsUrl, joinUrl, vocalsUrl } from '../lib/config';
+import { APP_VERSION, DEFAULT_BROKERS, audioUrl, instrumentalCorsUrl, joinUrl, vocalsUrl } from '../lib/config';
 import { fetchBuildStatus, fetchLibrary } from '../lib/github';
 import { loadLyrics } from '../lib/lyrics';
 import { RoomLink, type ConnStatus } from '../lib/mqtt';
@@ -82,6 +82,99 @@ function isTvTizen(): boolean {
   }
 }
 
+const MEDIA_UNLOCK_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+const AUDIO_CACHE = 'km-audio-v2';
+/** Tizen : contexte à 44,1 kHz, le débit natif des MP3, pour éviter un rééchantillonnage coûteux au décodage.
+ *  (Un contexte à 32 kHz réduisait la mémoire mais ralentissait le décodage d'environ 2x sur CPU bridé.) */
+const TIZEN_SAMPLE_RATE = 44100;
+type PlayMode = 'none' | 'media' | 'webaudio';
+const audioCacheStats = { hits: 0, misses: 0 };
+
+/**
+ * Télécharge un MP3 (ou le lit dans le cache). L'écriture en cache est différée APRÈS
+ * le décodage et le démarrage : mesurée sur CPU bridé, l'écriture simultanée ralentissait
+ * fortement decodeAudioData (et donc le démarrage de la musique).
+ */
+async function readAudioCached(url: string): Promise<{ ab: ArrayBuffer; store: () => void }> {
+  let cache: Cache | null = null;
+  try {
+    if (typeof caches !== 'undefined') cache = await caches.open(AUDIO_CACHE);
+  } catch {
+    cache = null;
+  }
+  if (cache) {
+    try {
+      const hit = await cache.match(url);
+      if (hit) {
+        audioCacheStats.hits += 1;
+        logTv('cache audio :', url.split('/').pop());
+        return { ab: await hit.arrayBuffer(), store: () => undefined };
+      }
+    } catch {
+      /* cache illisible : on repasse par le réseau */
+    }
+  }
+  audioCacheStats.misses += 1;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const ab = await res.arrayBuffer();
+  let copy: ArrayBuffer | null = null;
+  if (cache) {
+    try {
+      copy = ab.slice(0);
+    } catch {
+      copy = null;
+    }
+  }
+  let stored = false;
+  const store = () => {
+    if (stored || !cache || !copy) return;
+    stored = true;
+    const c = cache;
+    const data = copy;
+    copy = null;
+    window.setTimeout(() => {
+      try {
+        void c
+          .put(url, new Response(data, { headers: { 'Content-Type': 'audio/mpeg' } }))
+          .then(() => pruneAudioCache(c))
+          .catch(() => undefined);
+      } catch {
+        /* cache facultatif */
+      }
+    }, 2500);
+  };
+  return { ab, store };
+}
+
+async function pruneAudioCache(cache: Cache): Promise<void> {
+  try {
+    const keys = await cache.keys();
+    const maxEntries = 16;
+    if (keys.length > maxEntries) {
+      for (const k of keys.slice(0, keys.length - maxEntries)) await cache.delete(k);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Précharge un MP3 dans le cache sans le décoder (chanson suivante). */
+async function prefetchAudioUrl(url: string): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const cache = await caches.open(AUDIO_CACHE);
+    const hit = await cache.match(url);
+    if (hit) return;
+    const res = await fetch(url);
+    if (!res.ok) return;
+    await cache.put(url, res);
+    await pruneAudioCache(cache);
+  } catch {
+    /* préchargement facultatif */
+  }
+}
+
 type TvDiag = {
   ctx: string;
   engine: string;
@@ -93,9 +186,10 @@ type TvDiag = {
   latency: string;
   corrections: string;
   audio: string;
+  perf: string;
   status: string;
 };
-const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', status: '-' };
+const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', perf: '-', status: '-' };
 
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
 function logTv(...args: unknown[]) {
@@ -220,6 +314,21 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const applyRef = useRef<(c: Command) => void>(() => undefined);
   const skipTimerRef = useRef<number | null>(null);
   const resolvingRef = useRef<Set<string>>(new Set());
+  // Transport TV : « media » = <audio> léger quand la voix guide est à 0 %,
+  // « webaudio » = instrumental + voix décodés dans le même contexte dès que la jauge monte.
+  const modeRef = useRef<PlayMode>('none');
+  const mediaElRef = useRef<HTMLAudioElement | null>(null);
+  const mediaSongIdRef = useRef<string | null>(null);
+  const mediaLoadTokenRef = useRef(0);
+  const musicDecodeGateRef = useRef<Promise<unknown>>(Promise.resolve());
+  const musicLoadingRef = useRef<{ token: number; songId: string } | null>(null);
+  const guideLoadingRef = useRef<{ token: number; songId: string } | null>(null);
+  const prefetchingRef = useRef<Set<string>>(new Set());
+  const perfRef = useRef<{ clickAt: number; musicStartMs: number | null; voiceStartMs: number | null }>({
+    clickAt: 0,
+    musicStartMs: null,
+    voiceStartMs: null,
+  });
 
   const saveAndSet = useCallback((next: KaraokeState) => {
     stateRef.current = next;
@@ -277,7 +386,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     try {
-      const ctx = new AC();
+      // Tizen : 44,1 kHz (débit natif des MP3, décodage sans rééchantillonnage). Repli silencieux sinon.
+      let ctx: AudioContext;
+      if (isTvTizen()) {
+        try {
+          ctx = new AC({ sampleRate: TIZEN_SAMPLE_RATE, latencyHint: 'playback' });
+        } catch {
+          ctx = new AC();
+        }
+      } else {
+        ctx = new AC();
+      }
       const musicVol = ctx.createGain();
       musicVol.gain.value = clamp(stateRef.current?.volume ?? 1, 0, 1);
       musicVol.connect(ctx.destination);
@@ -297,12 +416,22 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
 
   /** Volume de l'instrumental (gain maître Web Audio). */
   const applyMusicVolume = useCallback(() => {
+    const v = clamp(stateRef.current?.volume ?? 1, 0, 1);
     const g = musicVolumeRef.current;
-    if (!g) return;
-    try {
-      g.gain.value = clamp(stateRef.current?.volume ?? 1, 0, 1);
-    } catch {
-      /* ignore */
+    if (g) {
+      try {
+        g.gain.value = v;
+      } catch {
+        /* ignore */
+      }
+    }
+    const el = mediaElRef.current;
+    if (el) {
+      try {
+        el.volume = v;
+      } catch {
+        /* ignore */
+      }
     }
   }, []);
 
@@ -330,16 +459,24 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           ko(e);
         }
       }).then((buffer) => {
-        // Sur TV Tizen, mixage mono : deux fois moins de mémoire pour les longs morceaux.
+        // Sur TV Tizen, mixage mono (deux fois moins de mémoire). Boucle déroulée pour 2 canaux :
+        // beaucoup plus rapide sur le CPU lent de la TV.
         if (isTvTizen() && buffer.numberOfChannels > 1) {
           const mono = ctx.createBuffer(1, buffer.length, buffer.sampleRate);
           const out = mono.getChannelData(0);
-          const chans: Float32Array[] = [];
-          for (let c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
-          for (let i = 0; i < buffer.length; i++) {
-            let sum = 0;
-            for (let c = 0; c < chans.length; c++) sum += chans[c][i];
-            out[i] = sum / chans.length;
+          if (buffer.numberOfChannels === 2) {
+            const l = buffer.getChannelData(0);
+            const r = buffer.getChannelData(1);
+            for (let i = 0; i < out.length; i++) out[i] = (l[i] + r[i]) * 0.5;
+          } else {
+            const chans: Float32Array[] = [];
+            for (let c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
+            const inv = 1 / chans.length;
+            for (let i = 0; i < out.length; i++) {
+              let sum = 0;
+              for (let c = 0; c < chans.length; c++) sum += chans[c][i];
+              out[i] = sum * inv;
+            }
           }
           return mono;
         }
@@ -350,8 +487,17 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return p;
   }, []);
 
-  /** Position (secondes) de l'instrumental, sur l'horloge du contexte Web Audio. */
+  /** Position (secondes) de l'instrumental, quel que soit le transport (média ou Web Audio). */
   const musicPosition = useCallback((): number => {
+    if (modeRef.current === 'media') {
+      const el = mediaElRef.current;
+      if (el) {
+        const t = el.currentTime || 0;
+        const d = el.duration;
+        return Math.max(0, isFinite(d) && d > 0 ? Math.min(t, d) : t);
+      }
+      return pausedPosRef.current;
+    }
     const ctx = audioCtxRef.current;
     const anchor = musicAnchorRef.current;
     if (ctx && anchor && musicSourceRef.current) {
@@ -359,6 +505,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       // Position exacte sur l'horloge (peut être légèrement négative dans les 30 ms qui précèdent le départ planifié).
       return Math.min(dur, anchor.buf + (ctx.currentTime - anchor.ctx));
     }
+    const el = mediaElRef.current;
+    // Bascule média → Web Audio en cours de chargement : le média continue d'avancer.
+    if (el && !el.paused && !el.ended) return Math.max(0, el.currentTime || 0);
     if (musicEndedRef.current && musicBufferRef.current) return musicBufferRef.current.buffer.duration;
     return pausedPosRef.current;
   }, []);
@@ -408,6 +557,46 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   }, []);
 
+  /** Élément <audio> unique et réutilisé pour le mode rapide (jauge voix à 0 %). */
+  const ensureMediaEl = useCallback(() => {
+    let el = mediaElRef.current;
+    if (el) return el;
+    el = new Audio();
+    el.preload = 'auto';
+    el.setAttribute('playsinline', '');
+    el.addEventListener('playing', () => {
+      if (perfRef.current.clickAt > 0 && perfRef.current.musicStartMs == null) {
+        perfRef.current.musicStartMs = Math.round(performance.now() - perfRef.current.clickAt);
+        logTv(modeRef.current === 'webaudio' ? 'instrumental démarré (média TV, pré-roll)' : 'instrumental démarré (média TV)');
+      }
+    });
+    mediaElRef.current = el;
+    return el;
+  }, []);
+
+  /** Met en pause / libère l'élément média (sans jamais toucher au Web Audio). */
+  const stopMediaPlayback = useCallback((clear = false) => {
+    const el = mediaElRef.current;
+    if (!el) return;
+    try {
+      if (modeRef.current === 'media' || clear) pausedPosRef.current = Math.max(0, el.currentTime || 0);
+      el.pause();
+    } catch {
+      /* ignore */
+    }
+    if (clear) {
+      mediaSongIdRef.current = null;
+      try {
+        el.onended = null;
+        el.onerror = null;
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
   /** Démarre l'instrumental à `offset` secondes, dans le même contexte que la voix. */
   const startMusicAt = useCallback(
     (offset: number) => {
@@ -441,6 +630,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           }
         };
         logTv('instrumental démarré (Web Audio) à', safe.toFixed(2), 's');
+        if (perfRef.current.musicStartMs == null) perfRef.current.musicStartMs = Math.round(performance.now() - perfRef.current.clickAt);
         maybeStartVocalRef.current();
         return true;
       } catch (err) {
@@ -459,6 +649,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       desiredPlayingRef.current = false;
       musicLoadTokenRef.current += 1;
       stopMusicSource();
+      stopMediaPlayback(true);
       logTv('lecture instrumentale impossible :', reason);
       commit((d) => {
         d.error = `Impossible de lire « ${failed.title} » (${reason}).`;
@@ -470,7 +661,57 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         if (now && now.current && now.current.uid === failed.uid) playNextRef.current(false);
       }, 3500);
     },
-    [commit, stopMusicSource],
+    [commit, stopMediaPlayback, stopMusicSource],
+  );
+
+  /** Lecture rapide de l'instrumental seul via l'élément <audio> (aucun décodage, mémoire minimale). */
+  const startMediaFor = useCallback(
+    (item: QueueItem, token: number, opts?: { preroll?: boolean }) => {
+      const preroll = !!opts?.preroll;
+      const el = ensureMediaEl();
+      const url = audioUrl(item.songId);
+      logTv(preroll ? 'pré-roll média rapide :' : 'lecture média rapide :', url);
+      try {
+        if (!preroll) modeRef.current = 'media';
+        mediaSongIdRef.current = item.songId;
+        el.onended = () => {
+          if (mediaLoadTokenRef.current !== token || currentUidRef.current !== item.uid) return;
+          // En pré-roll, si le Web Audio a déjà pris le relais, c'est sa source qui gère la fin.
+          if (preroll && musicSourceRef.current) return;
+          musicEndedRef.current = true;
+          onEndedRef.current();
+        };
+        el.onerror = () => {
+          if (mediaLoadTokenRef.current !== token || currentUidRef.current !== item.uid) return;
+          const code = el.error ? el.error.code : 0;
+          logTv('échec lecture média TV (code', code, ')');
+          // En pré-roll, le Web Audio peut encore réussir : on ne bloque pas la chanson.
+          if (preroll) return;
+          failMusic(`erreur du lecteur média (code ${code})`);
+        };
+        el.muted = false;
+        el.volume = clamp(stateRef.current?.volume ?? 1, 0, 1);
+        el.src = url;
+        el.load();
+        try {
+          el.currentTime = 0;
+        } catch {
+          /* ignore */
+        }
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch((err) => {
+            if (mediaLoadTokenRef.current !== token || currentUidRef.current !== item.uid) return;
+            const msg = (err as Error)?.message || 'lecture refusée';
+            logTv('lecture média refusée :', msg);
+            if (!preroll) failMusic(msg);
+          });
+        }
+      } catch (err) {
+        if (!preroll) failMusic((err as Error)?.message || 'lecture média impossible');
+      }
+    },
+    [ensureMediaEl, failMusic],
   );
 
   /** Charge et décode l'instrumental de la chanson dans le contexte Web Audio. */
@@ -484,32 +725,65 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const existing = musicBufferRef.current;
       if (existing && existing.songId === item.songId) {
         logTv('instrumental déjà en mémoire :', item.songId);
-        if (desiredPlayingRef.current && !musicSourceRef.current) startMusicAt(pausedPosRef.current);
+        musicDecodeGateRef.current = Promise.resolve();
+        if (desiredPlayingRef.current && !musicSourceRef.current) {
+          let pos = pausedPosRef.current;
+          const el = mediaElRef.current;
+          if (el && !el.paused && !el.ended) {
+            pos = el.currentTime;
+            try {
+              el.pause();
+            } catch {
+              /* ignore */
+            }
+          }
+          startMusicAt(pos);
+        }
         return;
       }
       musicBufferRef.current = null;
       stopMusicSource();
+      musicLoadingRef.current = { token, songId: item.songId };
       const url = instrumentalCorsUrl(item.songId);
       logTv('chargement de l’instrumental :', url);
-      fetch(url)
-        .then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.arrayBuffer();
-        })
-        .then((ab) => decodeAudioBuffer(ctx, ab))
-        .then((buffer) => {
+      // La voix attend la fin du décodage de l'instrumental avant de décoder : la musique démarre
+      // dès que l'instrumental est prêt, sans attendre la voix.
+      const chain = readAudioCached(url)
+        .then((r) => decodeAudioBuffer(ctx, r.ab).then((buffer) => ({ buffer, store: r.store })))
+        .then(({ buffer, store }) => {
+          store();
+          if (musicLoadingRef.current?.token === token) musicLoadingRef.current = null;
           if (token !== musicLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           musicBufferRef.current = { songId: item.songId, buffer };
           pausedPosRef.current = 0;
           logTv('instrumental prêt (Web Audio) :', buffer.duration.toFixed(1), 's', buffer.numberOfChannels, 'canal(aux)', Math.round(buffer.sampleRate / 1000), 'kHz');
-          if (desiredPlayingRef.current) startMusicAt(0);
+          if (desiredPlayingRef.current) {
+            // Bascule depuis le média (jauge voix montée en cours de chanson) : on reprend la
+            // position exacte du média, puis on l'arrête pour ne pas jouer deux fois la musique.
+            let pos = pausedPosRef.current;
+            const el = mediaElRef.current;
+            if (el && !el.paused && !el.ended) {
+              pos = el.currentTime;
+              try {
+                el.pause();
+              } catch {
+                /* ignore */
+              }
+            }
+            startMusicAt(pos);
+          }
         })
         .catch((err: unknown) => {
+          if (musicLoadingRef.current?.token === token) musicLoadingRef.current = null;
           if (token !== musicLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           const msg = (err as Error)?.message || 'erreur réseau';
           logTv('échec chargement instrumental :', msg);
           failMusic(msg);
         });
+      musicDecodeGateRef.current = chain.then(
+        () => undefined,
+        () => undefined,
+      );
     },
     [decodeAudioBuffer, failMusic, initAudioEngine, startMusicAt, stopMusicSource],
   );
@@ -647,6 +921,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         vocalVoiceRef.current = { src, gain: voiceGain };
         vocalAnchorRef.current = { buf: safe, ctx: when, rate: 1 };
         vocalStatsRef.current.starts += 1;
+        if (perfRef.current.voiceStartMs == null) {
+          perfRef.current.voiceStartMs = Math.round(performance.now() - perfRef.current.clickAt + VOCAL_START_LEAD * 1000);
+        }
         src.onended = () => {
           if (vocalVoiceRef.current?.src === src) {
             vocalVoiceRef.current = null;
@@ -758,25 +1035,34 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         maybeStartVocal();
         return;
       }
+      if (guideLoadingRef.current?.token === token) return;
       vocalBufferRef.current = null;
       stopVocalSource();
+      guideLoadingRef.current = { token, songId: item.songId };
       const url = vocalsUrl(item.songId);
+      const gate = musicDecodeGateRef.current;
       guideLoadMsgRef.current = 'chargement…';
       logTv('chargement de la piste voix :', url);
-      fetch(url)
-        .then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.arrayBuffer();
+      // Le téléchargement de la voix démarre tout de suite, mais son décodage attend que
+      // l'instrumental soit décodé pour que la musique démarre le plus tôt possible.
+      readAudioCached(url)
+        .then(async (r) => {
+          await gate;
+          if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return null;
+          const buffer = await decodeAudioBuffer(ctx, r.ab);
+          r.store();
+          return buffer;
         })
-        .then((ab) => decodeAudioBuffer(ctx, ab))
         .then((buffer) => {
-          if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          if (guideLoadingRef.current?.token === token) guideLoadingRef.current = null;
+          if (!buffer || token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           vocalBufferRef.current = { songId: item.songId, buffer };
           guideLoadMsgRef.current = `chargée (${buffer.duration.toFixed(1)} s)`;
-          logTv('piste voix prête (Web Audio) :', buffer.duration.toFixed(1), 's');
+          logTv('piste voix prête (Web Audio) :', buffer.duration.toFixed(1), 's', Math.round(buffer.sampleRate / 1000), 'kHz');
           maybeStartVocal();
         })
         .catch((err: unknown) => {
+          if (guideLoadingRef.current?.token === token) guideLoadingRef.current = null;
           if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           const msg = (err as Error)?.message || 'erreur réseau';
           logTv('échec chargement piste voix :', msg);
@@ -834,7 +1120,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       guideLoadTokenRef.current += 1;
       stopVocalSource();
       stopMusicSource(0.02);
+      stopMediaPlayback(clearSrc);
       if (clearSrc) {
+        modeRef.current = 'none';
         musicLoadTokenRef.current += 1;
         musicBufferRef.current = null;
         pausedPosRef.current = 0;
@@ -852,8 +1140,115 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         }
       }
     },
-    [stopMusicSource, stopVocalSource],
+    [stopMediaPlayback, stopMusicSource, stopVocalSource],
   );
+
+  /** Bascule à chaud du média rapide vers le moteur Web Audio (jauge voix qui monte). */
+  const ensureWebAudioForCurrent = useCallback(() => {
+    const s = stateRef.current;
+    const item = s?.current;
+    if (!item || modeRef.current === 'webaudio' || modeRef.current === 'none') return;
+    if (!hasVocalsFor(item) || !guideSupportedRef.current) return;
+    logTv('bascule en Web Audio (voix guide active)');
+    modeRef.current = 'webaudio';
+    guideActiveRef.current = true;
+    guideLoadMsgRef.current = 'chargement…';
+    const el = mediaElRef.current;
+    const wasPlaying = !!el && !el.paused && !el.ended;
+    if (el) pausedPosRef.current = Math.max(0, el.currentTime || 0);
+    desiredPlayingRef.current = wasPlaying || !!s?.playing;
+    const ctx = initAudioEngine();
+    if (!ctx) {
+      failGuide('Web Audio indisponible sur ce navigateur TV.');
+      return;
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+    stopVocalSource();
+    const musicToken = ++musicLoadTokenRef.current;
+    const voiceToken = ++guideLoadTokenRef.current;
+    loadMusicFor(item, musicToken);
+    loadVocalsFor(item, voiceToken);
+    applyGuideVolume();
+  }, [applyGuideVolume, failGuide, hasVocalsFor, initAudioEngine, loadMusicFor, loadVocalsFor, stopVocalSource]);
+
+  /** Relance la lecture (média rapide ou Web Audio) selon le transport courant. */
+  const resumeMusic = useCallback(() => {
+    const s = stateRef.current;
+    const item = s?.current;
+    if (!item) return;
+    desiredPlayingRef.current = true;
+    if (modeRef.current === 'media') {
+      const el = ensureMediaEl();
+      if (mediaSongIdRef.current !== item.songId || !el.src) {
+        startMediaFor(item, ++mediaLoadTokenRef.current);
+        return;
+      }
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch((err) => {
+          if (currentUidRef.current !== item.uid) return;
+          logTv('reprise média refusée :', (err as Error)?.message || err);
+        });
+      }
+      return;
+    }
+    initAudioEngine();
+    if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => undefined);
+    if (musicSourceRef.current) {
+      /* déjà en lecture */
+    } else if (musicBufferRef.current?.songId === item.songId) {
+      let pos = pausedPosRef.current;
+      const el = mediaElRef.current;
+      if (el && !el.paused && !el.ended) {
+        pos = el.currentTime;
+        try {
+          el.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+      startMusicAt(pos);
+    } else if (musicLoadingRef.current?.songId !== item.songId) {
+      loadMusicFor(item, ++musicLoadTokenRef.current);
+    }
+    if (
+      guideActiveRef.current &&
+      guideSupportedRef.current &&
+      vocalBufferRef.current?.songId !== item.songId &&
+      guideLoadingRef.current?.songId !== item.songId
+    ) {
+      loadVocalsFor(item, ++guideLoadTokenRef.current);
+    }
+    syncGuide({ align: true, play: true });
+  }, [ensureMediaEl, initAudioEngine, loadMusicFor, loadVocalsFor, startMediaFor, startMusicAt, syncGuide]);
+
+  /** Met la lecture en pause sans perdre la position (média rapide ou Web Audio). */
+  const pauseMusic = useCallback(() => {
+    desiredPlayingRef.current = false;
+    if (modeRef.current === 'media') {
+      const el = mediaElRef.current;
+      if (el) {
+        pausedPosRef.current = Math.max(0, el.currentTime || 0);
+        try {
+          el.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+    const el = mediaElRef.current;
+    if (el && !el.paused) {
+      pausedPosRef.current = Math.max(0, el.currentTime || 0);
+      try {
+        el.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+    stopMusicSource(0.02);
+    syncGuide({ align: true, pause: true });
+  }, [stopMusicSource, syncGuide]);
 
   // Bibliothèque en cache (pour savoir si une chanson a une piste voix même si la file vient d'un ancien téléphone)
   useEffect(() => {
@@ -915,29 +1310,57 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           setLyrics(marked);
         }
       });
-      // Instrumental ET voix passent par le même contexte Web Audio (même latence de sortie).
-      const withGuide = hasVocalsFor(item) && guideSupportedRef.current;
-      guideActiveRef.current = withGuide;
+      // Jauge voix à 0 % : lecture média rapide (aucun décodage, mémoire minimale).
+      // Jauge > 0 % et piste voix disponible : même moteur Web Audio pour l'instrumental et la voix.
+      const level = normGuide(s.guide);
+      const hasVocals = hasVocalsFor(item) && guideSupportedRef.current;
+      const wantVoice = hasVocals && level > 0;
+      modeRef.current = wantVoice ? 'webaudio' : 'media';
+      guideActiveRef.current = wantVoice;
+      perfRef.current = { clickAt: performance.now(), musicStartMs: null, voiceStartMs: null };
       stopVocalSource();
       vocalStatsRef.current = { starts: 0, hard: 0, lastHardAt: -99, driftMs: 0 };
-      // On garde le tampon voix en mémoire si c'est la même chanson (relance / file) ; sinon on le libère.
-      if (vocalBufferRef.current?.songId !== item.songId) vocalBufferRef.current = null;
+      musicLoadingRef.current = null;
+      guideLoadingRef.current = null;
       stopMusicSource();
+      stopMediaPlayback(true);
       pausedPosRef.current = 0;
       musicEndedRef.current = false;
-      const voiceToken = ++guideLoadTokenRef.current;
-      const musicToken = ++musicLoadTokenRef.current;
-      initAudioEngine();
-      loadMusicFor(item, musicToken);
-      if (withGuide) {
-        loadVocalsFor(item, voiceToken);
+      if (!wantVoice) {
+        // On libère les tampons Web Audio de la chanson précédente.
+        musicBufferRef.current = null;
+        vocalBufferRef.current = null;
+        guideLoadMsgRef.current = hasVocals ? 'jauge à 0 % — lecture média rapide' : 'pas de piste voix pour cette chanson';
+        if (audioCtxRef.current && audioCtxRef.current.state === 'running') audioCtxRef.current.suspend().catch(() => undefined);
+        startMediaFor(item, ++mediaLoadTokenRef.current);
       } else {
-        guideLoadMsgRef.current = 'pas de piste voix pour cette chanson';
+        const voiceToken = ++guideLoadTokenRef.current;
+        const musicToken = ++musicLoadTokenRef.current;
+        initAudioEngine();
+        // Pré-roll : la musique démarre tout de suite en média pendant que le Web Audio décode
+        // l'instrumental ; dès qu'il est prêt, les deux pistes passent dans le même moteur.
+        startMediaFor(item, ++mediaLoadTokenRef.current, { preroll: true });
+        loadMusicFor(item, musicToken);
+        loadVocalsFor(item, voiceToken);
       }
       applyMusicVolume();
       applyGuideVolume();
     },
-    [applyGuideVolume, applyMusicVolume, commit, hasVocalsFor, initAudioEngine, loadMusicFor, loadVocalsFor, publish, saveAndSet, stopMusicSource, stopVocalSource],
+    [
+      applyGuideVolume,
+      applyMusicVolume,
+      commit,
+      hasVocalsFor,
+      initAudioEngine,
+      loadMusicFor,
+      loadVocalsFor,
+      publish,
+      saveAndSet,
+      startMediaFor,
+      stopMediaPlayback,
+      stopMusicSource,
+      stopVocalSource,
+    ],
   );
 
   const finishToIdle = useCallback(
@@ -1070,26 +1493,28 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return () => window.clearInterval(id);
   }, []);
 
-  // Horloge (pour l'écran d'accueil)
+  // Horloge de l'écran d'accueil (pas de re-rendu pendant une chanson).
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 5000);
+    const id = window.setInterval(() => {
+      if (!stateRef.current?.current) setNow(new Date());
+    }, 15000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Position audio fluide (requestAnimationFrame).
-  // Important TV : ce tick ne touche JAMAIS à currentTime ni à play()/pause() des pistes
-  // (régler currentTime en boucle figeait la lecture sur le navigateur de la TV Samsung).
+  // Position pour les paroles et la barre de progression : 10 images/s au maximum,
+  // sans requestAnimationFrame ni mise à jour React à chaque image (Tizen fluide).
   useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      if (stateRef.current?.current && desiredPlayingRef.current && musicSourceRef.current) {
-        const pos = Math.max(0, musicPositionRef.current());
-        setTime((prev) => (Math.abs(prev - pos) > 0.015 ? pos : prev));
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
+    const id = window.setInterval(() => {
+      const s = stateRef.current;
+      if (!s?.current || !desiredPlayingRef.current) return;
+      if (modeRef.current === 'media') {
+        const el = mediaElRef.current;
+        if (!el || el.paused || el.ended) return;
+      } else if (!musicSourceRef.current && !(mediaElRef.current && !mediaElRef.current.paused)) return;
+      const pos = Math.max(0, musicPositionRef.current());
+      setTime((prev) => (Math.abs(prev - pos) > 0.07 ? pos : prev));
+    }, 100);
+    return () => window.clearInterval(id);
   }, []);
 
   // Asservissement de la piste voix (Web Audio). Instrumental et voix partagent la même
@@ -1135,27 +1560,49 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         startVocalAt(musicT, { fade: 0.06 });
         applyGuideVolume();
       }
-    }, 200);
+    }, 500);
     return () => window.clearInterval(id);
   }, [applyGuideVolume, maybeStartVocal, musicPosition, requireGuideGesture, startVocalAt, stopVocalSource]);
 
-  // Battement de cœur : position publiée toutes les 2 s
+  // Battement de cœur : position publiée toutes les 2 s (sans re-rendu local de la TV).
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = stateRef.current;
-      if (!s || !s.current) return;
-      if (desiredPlayingRef.current && musicSourceRef.current) {
-        s.position = Math.max(0, musicPositionRef.current());
-        s.playing = true;
-        const dur = musicBufferRef.current?.buffer.duration;
-        if (dur && isFinite(dur) && dur > 0) s.duration = dur;
-        s.updatedAt = Date.now();
-        setState({ ...s });
-        linkRef.current?.publishState(s);
-      }
+      if (!s || !s.current || !desiredPlayingRef.current) return;
+      const media = modeRef.current === 'media';
+      const el = mediaElRef.current;
+      const active = media ? !!el && !el.paused && !el.ended : !!musicSourceRef.current;
+      if (!active) return;
+      s.position = Math.max(0, musicPositionRef.current());
+      s.playing = true;
+      const dur = media ? el?.duration : musicBufferRef.current?.buffer.duration;
+      if (dur && isFinite(dur) && dur > 0) s.duration = dur;
+      s.updatedAt = Date.now();
+      linkRef.current?.publishState(s);
     }, 2000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Préchargement de la chanson suivante (dans le cache, sans décodage) en Web Audio.
+  useEffect(() => {
+    const s = state;
+    if (!s || !s.current || !s.playing || normGuide(s.guide) <= 0) return;
+    const next = s.queue[0];
+    if (!next && s.queue.length === 0) return;
+    const nextItem = next;
+    if (!nextItem) return;
+    const delay = window.setTimeout(() => {
+      if (prefetchingRef.current.has(nextItem.songId)) return;
+      prefetchingRef.current.add(nextItem.songId);
+      logTv('préchargement de la chanson suivante :', nextItem.title);
+      const hasV = !!(nextItem.hasVocals || libraryRef.current.get(nextItem.songId)?.hasVocals);
+      const jobs = [prefetchAudioUrl(instrumentalCorsUrl(nextItem.songId))];
+      if (hasV) jobs.push(prefetchAudioUrl(vocalsUrl(nextItem.songId)));
+      Promise.all(jobs).finally(() => prefetchingRef.current.delete(nextItem.songId));
+    }, 2500);
+    return () => window.clearTimeout(delay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.current?.uid, state?.queue?.[0]?.songId, state?.playing, state?.guide]);
 
   // Diagnostic TV : petit bouton en bas ou touche « d » / « 0 » de la télécommande.
   const toggleDiag = useCallback(() => {
@@ -1195,34 +1642,53 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const bufReady = !!(cur && vb && vb.songId === cur.songId);
       const stats = vocalStatsRef.current;
       const manualMs = normGuideOffset(s?.guideOffset);
+      const mode = modeRef.current;
+      const mediaEl = mediaElRef.current;
+      const mediaOn = !!mediaEl && !mediaEl.paused && !mediaEl.ended;
+      const preroll = mode === 'webaudio' && !musicSourceRef.current && mediaOn;
       const musicT = musicPosition();
       const musicShown = Math.max(0, musicT);
-      const musicPlaying = desiredPlayingRef.current && !!musicSourceRef.current;
-      const driftMs = pos != null && musicPlaying ? Math.round((pos - musicT) * 1000 + manualMs) : null;
+      const musicPlaying = mode === 'media' ? mediaOn : (desiredPlayingRef.current && !!musicSourceRef.current) || mediaOn;
+      const driftMs = pos != null && mode === 'webaudio' && musicPlaying ? Math.round((pos - musicT) * 1000 + manualMs) : null;
+      const mMs = perfRef.current.musicStartMs;
+      const vMs = perfRef.current.voiceStartMs;
+      const rate = ctx ? Math.round(ctx.sampleRate / 1000) : 0;
       setDiag({
-        ctx: ctx ? `${ctx.state} · ${Math.round(ctx.sampleRate / 1000)} kHz` : 'absent',
-        engine: `même moteur Web Audio (instrumental + voix, latence commune)${isTvTizen() ? ' · décodage mono TV' : ' · stéréo'} · compensation manuelle ${manualMs >= 0 ? '+' : ''}${manualMs} ms`,
-        vocal: bufReady ? `${vb!.buffer.numberOfChannels} canal(aux) · ${vb!.buffer.duration.toFixed(1)} s` : guideLoadMsgRef.current,
+        ctx: ctx ? `${ctx.state} · ${rate} kHz` : 'absent',
+        engine:
+          mode === 'media'
+            ? 'média TV rapide (instrumental seul, jauge voix 0 %) — la voix guide passe par le même moteur Web Audio dès que la jauge monte'
+            : preroll
+              ? 'pré-roll média TV rapide (instrumental seul) — bascule vers le même moteur Web Audio dès que l’instrumental est prêt'
+              : `même moteur Web Audio (instrumental + voix, latence commune)${isTvTizen() ? ` · décodage mono TV ${rate || TIZEN_SAMPLE_RATE / 1000} kHz` : ' · stéréo'} · compensation manuelle ${manualMs >= 0 ? '+' : ''}${manualMs} ms`,
+        vocal:
+          mode === 'media'
+            ? guideLoadMsgRef.current
+            : bufReady
+              ? `${vb!.buffer.numberOfChannels} canal(aux) · ${vb!.buffer.duration.toFixed(1)} s`
+              : guideLoadMsgRef.current,
         playback:
           voice && pos != null
             ? `en lecture · ${pos.toFixed(2)} s · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`
             : `arrêtée · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`,
-        gain: gain ? gain.gain.value.toFixed(2) : '-',
+        gain: mode === 'media' ? (mediaEl ? mediaEl.volume.toFixed(2) : '-') : gain ? gain.gain.value.toFixed(2) : '-',
         level: `${Math.round(normGuide(s?.guide) * 100)} % · volume TV ${Math.round(clamp(s?.volume ?? 1, 0, 1) * 100)} %`,
         voicePos: driftMs != null ? `${driftMs} ms` : '-',
         latency: ctx ? latencyDetail(ctx) : '-',
         corrections: `Recalages : ${stats.hard} (fondu croisé court) · vitesse voix : ${anchor && Math.abs(anchor.rate - 1) > 0.0005 ? anchor.rate.toFixed(3) : '1.000 (normale)'}`,
         audio: cur ? `${musicPlaying ? 'lecture' : 'arrêtée'} · ${musicShown.toFixed(2)} s` : 'absent',
+        perf: `Démarrage : musique ${mMs != null ? mMs + ' ms' : '-'} · voix ${
+          mode === 'media' ? 'non chargée (jauge 0 %)' : vMs != null ? vMs + ' ms' : 'en chargement'
+        } · cache ${audioCacheStats.hits} lecture(s)`,
         status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
           guideNeedsGesture ? ' — appui requis' : ''
         }`,
       });
     };
     refresh();
-    const id = window.setInterval(refresh, 500);
+    const id = window.setInterval(refresh, 1200);
     return () => window.clearInterval(id);
   }, [diagOpen, guideNeedsGesture, musicPosition, vocalPosition]);
-
   // Suivi des demandes en préparation (fichier status/ sur le dépôt)
   useEffect(() => {
     const id = window.setInterval(async () => {
@@ -1352,26 +1818,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           if (s.queue.length && startedRef.current) playNext(false);
           return;
         }
-        desiredPlayingRef.current = true;
-        initAudioEngine();
-        if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => undefined);
-        if (musicSourceRef.current) {
-          /* déjà en lecture */
-        } else if (musicBufferRef.current?.songId === s.current.songId) {
-          startMusicAt(pausedPosRef.current);
-        } else {
-          loadMusicFor(s.current, ++musicLoadTokenRef.current);
-        }
-        syncGuide({ align: true, play: true });
+        resumeMusic();
         commit((d) => {
           d.playing = true;
           d.error = null;
         });
         return;
       case 'pause':
-        desiredPlayingRef.current = false;
-        stopMusicSource(0.02);
-        syncGuide({ align: true, pause: true });
+        pauseMusic();
         commit((d) => {
           d.playing = false;
         });
@@ -1379,25 +1833,13 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       case 'toggle':
         if (s.current) {
           if (!desiredPlayingRef.current) {
-            desiredPlayingRef.current = true;
-            initAudioEngine();
-            if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => undefined);
-            if (musicSourceRef.current) {
-              /* déjà en lecture */
-            } else if (musicBufferRef.current?.songId === s.current.songId) {
-              startMusicAt(pausedPosRef.current);
-            } else {
-              loadMusicFor(s.current, ++musicLoadTokenRef.current);
-            }
-            syncGuide({ align: true, play: true });
+            resumeMusic();
             commit((d) => {
               d.playing = true;
               d.error = null;
             });
           } else {
-            desiredPlayingRef.current = false;
-            stopMusicSource(0.02);
-            syncGuide({ align: true, pause: true });
+            pauseMusic();
             commit((d) => {
               d.playing = false;
             });
@@ -1418,12 +1860,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       }
       case 'guide': {
         const g = normGuide(p.value);
+        const prev = normGuide(s.guide);
         commit((d) => {
           d.guide = g;
         });
-        // Bouger la jauge ne change QUE le gain de la voix :
-        // jamais de play(), pause() ni currentTime() ici (la musique ne bouge pas).
+        // À 0 %, la musique reste en lecture média rapide. Dès que la jauge monte,
+        // on bascule à chaud vers le moteur Web Audio (musique + voix alignées).
         applyGuideVolume();
+        if (g > 0 && prev <= 0 && modeRef.current === 'media') ensureWebAudioForCurrent();
         logTv('jauge voix guide :', Math.round(g * 100) + '%, gain', (vocalGainRef.current?.gain.value ?? 0).toFixed(2));
         return;
       }
@@ -1491,10 +1935,34 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   };
 
   const handleStart = () => {
-    // Débloque le Web Audio dans le geste utilisateur (télécommande OK / clic).
-    logTv('Démarrer : déblocage du moteur Web Audio (instrumental + voix)');
+    // Débloque le Web Audio et l'élément média dans le geste utilisateur (télécommande OK / clic).
+    logTv('Démarrer : déblocage du moteur Web Audio et du lecteur média');
     const ctx = initAudioEngine();
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+    try {
+      const el = ensureMediaEl();
+      el.muted = true;
+      el.src = MEDIA_UNLOCK_WAV;
+      const done = () => {
+        if (el.src.startsWith('data:audio/wav')) {
+          try {
+            el.pause();
+            el.removeAttribute('src');
+            el.load();
+          } catch {
+            /* ignore */
+          }
+          el.muted = false;
+        }
+      };
+      const p = el.play();
+      if (p && typeof p.then === 'function') p.then(done).catch(() => {
+        if (el.src.startsWith('data:audio/wav')) el.muted = false;
+      });
+      else done();
+    } catch {
+      /* le lecteur média sera débloqué au premier morceau */
+    }
     startedRef.current = true;
     setStarted(true);
     const s = stateRef.current;
@@ -1518,7 +1986,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
 
   return (
     <div className={`tv ${current ? 'tv-playing' : ''}`} style={{ ['--hue' as string]: hue }} onClick={!started ? handleStart : undefined}>
-      {/* Instrumental et voix guide sont lus par le même moteur Web Audio (aucun élément <audio>) */}
+      {/* Jauge voix 0 % : lecteur média rapide. Jauge > 0 % : instrumental + voix dans le même moteur Web Audio. */}
 
       <div className="tv-bg" aria-hidden="true">
         <div className="blob blob-1" />
@@ -1554,7 +2022,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
             <div className="tv-progress">
               <span className="tv-time">{formatTime(time)}</span>
               <div className="tv-bar">
-                <div className="tv-bar-fill" style={{ width: `${progress * 100}%` }} />
+                <div className="tv-bar-fill" style={{ transform: `scaleX(${progress})` }} />
               </div>
               <span className="tv-time">{formatTime(state?.duration || current.duration || 0)}</span>
             </div>
@@ -1599,6 +2067,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
                   <div className="tv-diag-title">Diagnostic voix guide TV</div>
                   <div>Mélange : {diag.ctx}</div>
                   <div>Moteur audio : {diag.engine}</div>
+                  <div>{diag.perf}</div>
                   <div>Piste voix : {diag.vocal}</div>
                   <div>Lecture voix : {diag.playback}</div>
                   <div>Gain voix : {diag.gain} ({diag.level})</div>
