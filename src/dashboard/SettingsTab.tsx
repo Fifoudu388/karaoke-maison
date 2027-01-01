@@ -6,7 +6,29 @@ import { clamp } from '../lib/util';
 import type { Dash } from './shared';
 
 const GUIDE_KEY = 'km.guide.v1';
+const GUIDE_OFFSET_KEY = 'km.guideOffset.v1';
 const OFFSET_KEY = 'km.lyricsOffset.v1';
+
+/** Décalage de la voix guide en millisecondes, -800 à +800 par pas de 10 ms (positif = voix plus tard). */
+function normGuideOffset(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(clamp(n, -800, 800) / 10) * 10;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function loadLocalGuideOffset(): number {
+  try {
+    return normGuideOffset(localStorage.getItem(GUIDE_OFFSET_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function formatGuideOffset(ms: number): string {
+  const n = normGuideOffset(ms);
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)} ms`;
+}
 
 function loadLocalGuide(): number {
   try {
@@ -80,6 +102,29 @@ export function SettingsTab({ dash }: { dash: Dash }) {
     guideTimer.current = window.setTimeout(() => {
       dash.send('guide', { value: v / 100 });
       window.setTimeout(() => setGuideDraft(null), 700);
+    }, 120);
+  };
+
+  // Décalage de la voix guide : la valeur de la TV fait foi ; en attendant, on garde la valeur de cet appareil.
+  const remoteGuideOffset = dash.remote?.state?.guideOffset;
+  const [guideOffsetLocal, setGuideOffsetLocal] = useState<number>(loadLocalGuideOffset);
+  const [guideOffsetDraft, setGuideOffsetDraft] = useState<number | null>(null);
+  const guideOffsetTimer = useRef<number | null>(null);
+  const guideOffset = typeof remoteGuideOffset === 'number' ? normGuideOffset(remoteGuideOffset) : guideOffsetLocal;
+  const shownGuideOffset = guideOffsetDraft ?? guideOffset;
+  const onGuideOffset = (ms: number) => {
+    const v = normGuideOffset(ms);
+    setGuideOffsetDraft(v);
+    setGuideOffsetLocal(v);
+    try {
+      localStorage.setItem(GUIDE_OFFSET_KEY, String(v));
+    } catch {
+      /* ignore */
+    }
+    if (guideOffsetTimer.current) window.clearTimeout(guideOffsetTimer.current);
+    guideOffsetTimer.current = window.setTimeout(() => {
+      dash.send('guideOffset', { value: v });
+      window.setTimeout(() => setGuideOffsetDraft(null), 700);
     }, 120);
   };
 
@@ -354,6 +399,39 @@ Ouvre le diagnostic sur l'écran TV (petit bouton « Diagnostic » en bas, ou to
         <div className="settings-actions">
           <button type="button" className="btn-text" onClick={() => onOffset(0)} disabled={shownOffset === 0}>
             Remettre à 0 s
+          </button>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <h3 className="settings-title">
+          Décalage de la voix guide <span className="badge badge-accent">{formatGuideOffset(shownGuideOffset)}</span>
+        </h3>
+        <p className="settings-text">
+          Ne touche ce réglage que si la voix guide est décalée par rapport à l'instrumental sur la TV. Si la voix arrive trop tôt,
+          augmente le décalage (+) ; si elle arrive trop tard, baisse-le (−). Le réglage est commun à tous les téléphones de la soirée et
+          s'applique tout de suite.
+        </p>
+        <div className="guide-row">
+          <Icon name="mic" size={18} />
+          <input
+            type="range"
+            min={-800}
+            max={800}
+            step={10}
+            value={shownGuideOffset}
+            onChange={(e) => onGuideOffset(Number(e.target.value))}
+            aria-label="Décalage de la voix guide en millisecondes"
+          />
+          <span className="guide-val">{formatGuideOffset(shownGuideOffset)}</span>
+        </div>
+        <div className="guide-scale">
+          <span>−800 ms · voix plus tôt</span>
+          <span>+800 ms · voix plus tard</span>
+        </div>
+        <div className="settings-actions">
+          <button type="button" className="btn-text" onClick={() => onGuideOffset(0)} disabled={shownGuideOffset === 0}>
+            Remettre à 0 ms
           </button>
         </div>
       </section>

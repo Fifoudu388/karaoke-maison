@@ -76,6 +76,8 @@ export type KaraokeState = {
   guide: number;
   /** Décalage des paroles en secondes (-2 à +2) : positif = paroles affichées plus tard. */
   lyricsOffset: number;
+  /** Compensation manuelle de la voix guide en millisecondes (-800 à +800) : positif = voix plus tard. */
+  guideOffset?: number;
   /** Voix guide côté TV : false = cette TV n'a pas pu lire la deuxième piste (jauge désactivée). */
   guideAvailable?: boolean;
   /** Détail lisible de l'échec de la voix guide sur la TV (pour diagnostiquer). */

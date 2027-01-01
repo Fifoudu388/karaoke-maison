@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { audioUrl, APP_VERSION, DEFAULT_BROKERS, joinUrl, vocalsUrl } from '../lib/config';
+import { APP_VERSION, DEFAULT_BROKERS, instrumentalCorsUrl, joinUrl, vocalsUrl } from '../lib/config';
 import { fetchBuildStatus, fetchLibrary } from '../lib/github';
 import { loadLyrics } from '../lib/lyrics';
 import { RoomLink, type ConnStatus } from '../lib/mqtt';
@@ -39,15 +39,24 @@ function normOffset(v: unknown): number {
   const r = Math.round(clamp(n, -2, 2) * 10) / 10;
   return Object.is(r, -0) ? 0 : r;
 }
-const SILENT_WAV =
-  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+/** Compensation manuelle de la voix guide en ms : -800 à +800 (positif = voix entendue plus tard). */
+function normGuideOffset(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(clamp(n, -800, 800) / 10) * 10;
+  return Object.is(r, -0) ? 0 : r;
+}
 
 const TV_DIAG_KEY = 'km.tv.diag.v1';
 
 /** Avance du départ planifié de la voix (secondes) : laisse au navigateur TV le temps de préparer la source sans retarder le départ. */
 const VOCAL_START_LEAD = 0.03;
-/** Écart (secondes) au-delà duquel on préfère un fondu croisé vers une nouvelle source plutôt qu'un réglage de vitesse. */
-const VOCAL_HARD_DRIFT = 0.45;
+/** On ne recale pas tant que l'écart estimé reste sous ce seuil (secondes). */
+const VOCAL_DEADBAND = 0.045;
+/** Délai minimal entre deux recalages automatiques (secondes) pour éviter tout pompage. */
+const VOCAL_COOLDOWN = 2;
+/** Nombre maximal de recalages automatiques par chanson : au-delà, on laisse le réglage manuel agir. */
+const VOCAL_MAX_AUTO = 12;
 
 /** Latence de sortie estimée du mélange Web Audio (secondes) : sortie audio + latence de base du contexte. */
 function outputLatencyOf(ctx: AudioContext): number {
@@ -61,11 +70,21 @@ function latencyDetail(ctx: AudioContext): string {
   const c = ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
   const out = typeof c.outputLatency === 'number' && isFinite(c.outputLatency) ? c.outputLatency : 0;
   const base = typeof c.baseLatency === 'number' && isFinite(c.baseLatency) ? c.baseLatency : 0;
-  return `${Math.round(outputLatencyOf(ctx) * 1000)} ms (sortie ${Math.round(out * 1000)} · base ${Math.round(base * 1000)} · départ +${Math.round(VOCAL_START_LEAD * 1000)})`;
+  return `${Math.round(outputLatencyOf(ctx) * 1000)} ms (sortie ${Math.round(out * 1000)} · base ${Math.round(base * 1000)})`;
+}
+
+/** TV Samsung/Tizen : on décode les deux pistes en mono pour diviser par deux la mémoire AudioBuffer. */
+function isTvTizen(): boolean {
+  try {
+    return /Tizen|SMART-TV|SmartTV|SamsungBrowser/i.test(navigator.userAgent || '');
+  } catch {
+    return false;
+  }
 }
 
 type TvDiag = {
   ctx: string;
+  engine: string;
   vocal: string;
   playback: string;
   gain: string;
@@ -76,7 +95,7 @@ type TvDiag = {
   audio: string;
   status: string;
 };
-const EMPTY_DIAG: TvDiag = { ctx: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', status: '-' };
+const EMPTY_DIAG: TvDiag = { ctx: '-', engine: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', latency: '-', corrections: '-', audio: '-', status: '-' };
 
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
 function logTv(...args: unknown[]) {
@@ -97,6 +116,7 @@ function loadTvState(): KaraokeState {
           ...s,
           guide: normGuide((s as Partial<KaraokeState>).guide),
           lyricsOffset: normOffset((s as Partial<KaraokeState>).lyricsOffset),
+          guideOffset: normGuideOffset((s as Partial<KaraokeState>).guideOffset),
           // Au chargement de la page TV, on retente la voix guide (utile après une mise à jour).
           guideAvailable: true,
           guideError: null,
@@ -158,7 +178,6 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
 
   const stateRef = useRef<KaraokeState | null>(null);
   const linkRef = useRef<RoomLink | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const guideActiveRef = useRef(false);
   const guideSupportedRef = useRef(true);
   const guideLoadTokenRef = useRef(0);
@@ -166,13 +185,26 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const guideNeedsGestureRef = useRef(false);
   const desiredPlayingRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  // Instrumental ET voix passent par le même AudioContext (même latence de sortie).
+  const musicVolumeRef = useRef<GainNode | null>(null);
+  const musicBufferRef = useRef<{ songId: string; buffer: AudioBuffer } | null>(null);
+  const musicSourceRef = useRef<{ src: AudioBufferSourceNode; gain: GainNode } | null>(null);
+  const musicAnchorRef = useRef<{ buf: number; ctx: number } | null>(null);
+  const musicLoadTokenRef = useRef(0);
+  const pausedPosRef = useRef(0);
+  const musicEndedRef = useRef(false);
+  const decodeQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const onEndedRef = useRef<() => void>(() => undefined);
+  const playNextRef = useRef<(completed: boolean) => void>(() => undefined);
+  const maybeStartVocalRef = useRef<() => void>(() => undefined);
+  const musicPositionRef = useRef<() => number>(() => 0);
   const vocalGainRef = useRef<GainNode | null>(null);
   const vocalBufferRef = useRef<{ songId: string; buffer: AudioBuffer } | null>(null);
   // Source voix unique + son gain propre (pour les fondus croisés) ; l'ancre donne la position
-  // du tampon au temps du contexte et la vitesse courante (recalage doux par playbackRate).
+  // du tampon au temps du contexte.
   const vocalVoiceRef = useRef<{ src: AudioBufferSourceNode; gain: GainNode } | null>(null);
   const vocalAnchorRef = useRef<{ buf: number; ctx: number; rate: number } | null>(null);
-  const vocalStatsRef = useRef({ starts: 0, smooth: 0, hard: 0, correcting: false, driftMs: 0 });
+  const vocalStatsRef = useRef({ starts: 0, hard: 0, lastHardAt: -99, driftMs: 0 });
   const [guideNeedsGesture, setGuideNeedsGesture] = useState(false);
   const [diagOpen, setDiagOpen] = useState(() => {
     try {
@@ -200,12 +232,12 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   }, []);
 
   const syncAudio = useCallback((s: KaraokeState) => {
-    const a = audioRef.current;
-    if (a && s.current) {
-      s.position = a.currentTime || 0;
-      s.playing = !a.paused && !a.ended;
-      if (isFinite(a.duration) && a.duration > 0) s.duration = a.duration;
-    } else if (!s.current) {
+    if (s.current) {
+      s.position = Math.max(0, musicPositionRef.current());
+      s.playing = desiredPlayingRef.current;
+      const dur = musicBufferRef.current?.buffer.duration;
+      if (dur && isFinite(dur) && dur > 0) s.duration = dur;
+    } else {
       s.position = 0;
       s.playing = false;
     }
@@ -226,11 +258,12 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   );
 
   // ---------------------------------------------------------------------------
-  // Voix guide (Web Audio) : les navigateurs de TV Samsung/Tizen ne peuvent lire
-  // qu'une seule piste audio à la fois (deux <audio> se mettent en pause l'un
-  // l'autre). L'instrumental reste dans l'unique élément <audio> ; la voix est
-  // téléchargée puis décodée dans un AudioBuffer et mélangée par Web Audio,
-  // avec le gain réglé par la jauge « Voix guide ». Un seul flux de sortie.
+  // Moteur audio unique (Web Audio) : instrumental ET voix guide sont téléchargés,
+  // décodés dans des AudioBuffer du MÊME AudioContext puis lus par deux
+  // AudioBufferSourceNode. Aucun élément <audio> n'est utilisé : les deux pistes
+  // ont donc exactement la même latence de sortie, même si le chemin média de la
+  // TV Samsung/Tizen est très en retard. Sur Tizen, les deux pistes sont décodées
+  // en mono pour limiter la mémoire.
   // ---------------------------------------------------------------------------
 
   const initAudioEngine = useCallback(() => {
@@ -245,10 +278,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     if (!AC) return null;
     try {
       const ctx = new AC();
+      const musicVol = ctx.createGain();
+      musicVol.gain.value = clamp(stateRef.current?.volume ?? 1, 0, 1);
+      musicVol.connect(ctx.destination);
       const gain = ctx.createGain();
       gain.gain.value = 0;
       gain.connect(ctx.destination);
       audioCtxRef.current = ctx;
+      musicVolumeRef.current = musicVol;
       vocalGainRef.current = gain;
       if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
       return ctx;
@@ -257,6 +294,225 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       return null;
     }
   }, []);
+
+  /** Volume de l'instrumental (gain maître Web Audio). */
+  const applyMusicVolume = useCallback(() => {
+    const g = musicVolumeRef.current;
+    if (!g) return;
+    try {
+      g.gain.value = clamp(stateRef.current?.volume ?? 1, 0, 1);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  /** Décode un MP3 dans un AudioBuffer, un seul décodage à la fois (mémoire Tizen maîtrisée). */
+  const decodeAudioBuffer = useCallback((ctx: AudioContext, ab: ArrayBuffer): Promise<AudioBuffer> => {
+    const task = () =>
+      new Promise<AudioBuffer>((resolve, reject) => {
+        let settled = false;
+        const ok = (b: AudioBuffer) => {
+          if (!settled) {
+            settled = true;
+            resolve(b);
+          }
+        };
+        const ko = (e: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(e instanceof Error ? e : new Error('décodage impossible'));
+          }
+        };
+        try {
+          const p = ctx.decodeAudioData(ab, ok, ko);
+          if (p && typeof p.then === 'function') p.then(ok, ko);
+        } catch (e) {
+          ko(e);
+        }
+      }).then((buffer) => {
+        // Sur TV Tizen, mixage mono : deux fois moins de mémoire pour les longs morceaux.
+        if (isTvTizen() && buffer.numberOfChannels > 1) {
+          const mono = ctx.createBuffer(1, buffer.length, buffer.sampleRate);
+          const out = mono.getChannelData(0);
+          const chans: Float32Array[] = [];
+          for (let c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
+          for (let i = 0; i < buffer.length; i++) {
+            let sum = 0;
+            for (let c = 0; c < chans.length; c++) sum += chans[c][i];
+            out[i] = sum / chans.length;
+          }
+          return mono;
+        }
+        return buffer;
+      });
+    const p = decodeQueueRef.current.then(task, task);
+    decodeQueueRef.current = p.then(() => undefined, () => undefined);
+    return p;
+  }, []);
+
+  /** Position (secondes) de l'instrumental, sur l'horloge du contexte Web Audio. */
+  const musicPosition = useCallback((): number => {
+    const ctx = audioCtxRef.current;
+    const anchor = musicAnchorRef.current;
+    if (ctx && anchor && musicSourceRef.current) {
+      const dur = musicBufferRef.current?.buffer.duration ?? Infinity;
+      // Position exacte sur l'horloge (peut être légèrement négative dans les 30 ms qui précèdent le départ planifié).
+      return Math.min(dur, anchor.buf + (ctx.currentTime - anchor.ctx));
+    }
+    if (musicEndedRef.current && musicBufferRef.current) return musicBufferRef.current.buffer.duration;
+    return pausedPosRef.current;
+  }, []);
+
+  /** Arrête la source de l'instrumental ; `fade` > 0 : petit fondu de sortie sans clic. */
+  const stopMusicSource = useCallback((fade = 0) => {
+    const m = musicSourceRef.current;
+    const anchor = musicAnchorRef.current;
+    const ctx = audioCtxRef.current;
+    if (m && anchor && ctx) {
+      const dur = musicBufferRef.current?.buffer.duration ?? Infinity;
+      pausedPosRef.current = clamp(anchor.buf + Math.max(0, ctx.currentTime - anchor.ctx), 0, dur);
+    }
+    musicSourceRef.current = null;
+    musicAnchorRef.current = null;
+    if (!m) return;
+    try {
+      m.src.onended = null;
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (fade > 0 && ctx) {
+        const now = ctx.currentTime;
+        const g = Math.max(0, m.gain.gain.value);
+        m.gain.gain.cancelScheduledValues(now);
+        m.gain.gain.setValueAtTime(g, now);
+        m.gain.gain.linearRampToValueAtTime(0, now + fade);
+        m.src.stop(now + fade + 0.02);
+        window.setTimeout(() => {
+          try {
+            m.gain.disconnect();
+          } catch {
+            /* ignore */
+          }
+        }, Math.ceil((fade + 0.06) * 1000));
+        return;
+      }
+      m.src.stop();
+    } catch {
+      /* ignore */
+    }
+    try {
+      m.gain.disconnect();
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  /** Démarre l'instrumental à `offset` secondes, dans le même contexte que la voix. */
+  const startMusicAt = useCallback(
+    (offset: number) => {
+      const ctx = audioCtxRef.current;
+      const master = musicVolumeRef.current;
+      const mb = musicBufferRef.current;
+      if (!ctx || !master || !mb) return false;
+      stopMusicSource();
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+        const src = ctx.createBufferSource();
+        const g = ctx.createGain();
+        src.buffer = mb.buffer;
+        src.connect(g);
+        g.connect(master);
+        const now = ctx.currentTime;
+        const when = now + VOCAL_START_LEAD;
+        const safe = clamp(offset, 0, Math.max(0, mb.buffer.duration - 0.02));
+        src.start(when, safe);
+        musicSourceRef.current = { src, gain: g };
+        musicAnchorRef.current = { buf: safe, ctx: when };
+        musicEndedRef.current = false;
+        pausedPosRef.current = safe;
+        desiredPlayingRef.current = true;
+        src.onended = () => {
+          if (musicSourceRef.current?.src === src) {
+            musicSourceRef.current = null;
+            musicAnchorRef.current = null;
+            musicEndedRef.current = true;
+            onEndedRef.current();
+          }
+        };
+        logTv('instrumental démarré (Web Audio) à', safe.toFixed(2), 's');
+        maybeStartVocalRef.current();
+        return true;
+      } catch (err) {
+        logTv('échec du démarrage de l’instrumental :', err);
+        return false;
+      }
+    },
+    [stopMusicSource],
+  );
+
+  const failMusic = useCallback(
+    (reason: string) => {
+      const s = stateRef.current;
+      if (!s || !s.current) return;
+      const failed = s.current;
+      desiredPlayingRef.current = false;
+      musicLoadTokenRef.current += 1;
+      stopMusicSource();
+      logTv('lecture instrumentale impossible :', reason);
+      commit((d) => {
+        d.error = `Impossible de lire « ${failed.title} » (${reason}).`;
+        d.playing = false;
+      });
+      if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
+      skipTimerRef.current = window.setTimeout(() => {
+        const now = stateRef.current;
+        if (now && now.current && now.current.uid === failed.uid) playNextRef.current(false);
+      }, 3500);
+    },
+    [commit, stopMusicSource],
+  );
+
+  /** Charge et décode l'instrumental de la chanson dans le contexte Web Audio. */
+  const loadMusicFor = useCallback(
+    (item: QueueItem, token: number) => {
+      const ctx = initAudioEngine();
+      if (!ctx) {
+        failMusic('Web Audio indisponible');
+        return;
+      }
+      const existing = musicBufferRef.current;
+      if (existing && existing.songId === item.songId) {
+        logTv('instrumental déjà en mémoire :', item.songId);
+        if (desiredPlayingRef.current && !musicSourceRef.current) startMusicAt(pausedPosRef.current);
+        return;
+      }
+      musicBufferRef.current = null;
+      stopMusicSource();
+      const url = instrumentalCorsUrl(item.songId);
+      logTv('chargement de l’instrumental :', url);
+      fetch(url)
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((ab) => decodeAudioBuffer(ctx, ab))
+        .then((buffer) => {
+          if (token !== musicLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          musicBufferRef.current = { songId: item.songId, buffer };
+          pausedPosRef.current = 0;
+          logTv('instrumental prêt (Web Audio) :', buffer.duration.toFixed(1), 's', buffer.numberOfChannels, 'canal(aux)', Math.round(buffer.sampleRate / 1000), 'kHz');
+          if (desiredPlayingRef.current) startMusicAt(0);
+        })
+        .catch((err: unknown) => {
+          if (token !== musicLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          const msg = (err as Error)?.message || 'erreur réseau';
+          logTv('échec chargement instrumental :', msg);
+          failMusic(msg);
+        });
+    },
+    [decodeAudioBuffer, failMusic, initAudioEngine, startMusicAt, stopMusicSource],
+  );
 
   // Niveau de la piste voix : volume TV × jauge « Voix guide ». Ne touche QUE le gain de la voix.
   const applyGuideVolume = useCallback(() => {
@@ -356,8 +612,15 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         voiceGain.connect(master);
         const now = ctx.currentTime;
         const when = now + VOCAL_START_LEAD;
-        const lat = outputLatencyOf(ctx);
-        const raw = musicTime + (when - now) + lat;
+        // Instrumental et voix passent par le même contexte : même latence de sortie, rien à compenser.
+        // On calcule la position EXACTE de l'instrumental à l'instant `now` (même lecture de l'horloge)
+        // pour que le départ planifié de la voix tombe sur la même position au même instant `when`.
+        // Compensation manuelle : positive = voix entendue plus tard (on recule sa position).
+        const manual = normGuideOffset(stateRef.current?.guideOffset) / 1000;
+        const mAnchor = musicAnchorRef.current;
+        const mDur = musicBufferRef.current?.buffer.duration ?? Infinity;
+        const musicNow = mAnchor ? Math.min(mDur, mAnchor.buf + (now - mAnchor.ctx)) : musicTime;
+        const raw = musicNow + (when - now) - manual;
         const safe = clamp(raw, 0, Math.max(0, vb.buffer.duration - 0.02));
         src.start(when, safe);
         if (old) {
@@ -456,18 +719,19 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   /** Démarre la voix si le tampon de la chanson courante est chargé et que l'instrumental avance. */
   const maybeStartVocal = useCallback(() => {
     const s = stateRef.current;
-    const a = audioRef.current;
     const vb = vocalBufferRef.current;
-    if (!s || !s.current || !a || !vb || vb.songId !== s.current.songId) return;
+    if (!s || !s.current || !vb || vb.songId !== s.current.songId) return;
     if (!guideActiveRef.current || !guideSupportedRef.current) return;
-    if (a.paused || a.ended || !desiredPlayingRef.current) return;
+    if (!desiredPlayingRef.current || !musicSourceRef.current) return;
     if (vocalVoiceRef.current) return;
-    if (startVocalAt(a.currentTime || 0)) {
+    if (startVocalAt(musicPosition())) {
       guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
       markGuideOk();
       applyGuideVolume();
     }
-  }, [applyGuideVolume, markGuideOk, startVocalAt]);
+  }, [applyGuideVolume, markGuideOk, musicPosition, startVocalAt]);
+  maybeStartVocalRef.current = maybeStartVocal;
+  musicPositionRef.current = musicPosition;
 
   /** Refus / suspension du contexte audio : un appui sur l'écran TV débloque la voix. */
   const requireGuideGesture = useCallback(() => {
@@ -504,30 +768,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.arrayBuffer();
         })
-        .then(
-          (ab) =>
-            new Promise<AudioBuffer>((resolve, reject) => {
-              let settled = false;
-              const ok = (b: AudioBuffer) => {
-                if (!settled) {
-                  settled = true;
-                  resolve(b);
-                }
-              };
-              const ko = (e: unknown) => {
-                if (!settled) {
-                  settled = true;
-                  reject(e instanceof Error ? e : new Error('décodage impossible'));
-                }
-              };
-              try {
-                const p = ctx.decodeAudioData(ab, ok, ko);
-                if (p && typeof p.then === 'function') p.then(ok, ko);
-              } catch (e) {
-                ko(e);
-              }
-            }),
-        )
+        .then((ab) => decodeAudioBuffer(ctx, ab))
         .then((buffer) => {
           if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
           vocalBufferRef.current = { songId: item.songId, buffer };
@@ -542,7 +783,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           failGuide(`La TV n'a pas pu charger la piste voix (${msg}).`);
         });
     },
-    [failGuide, initAudioEngine, maybeStartVocal, stopVocalSource],
+    [decodeAudioBuffer, failGuide, initAudioEngine, maybeStartVocal, stopVocalSource],
   );
 
   /** Relance la voix depuis l'écran TV (appelé dans un vrai geste utilisateur). */
@@ -553,8 +794,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     setGuideNeedsGesture(false);
     maybeStartVocal();
     applyGuideVolume();
-    const a = audioRef.current;
-    if (ctx && a && guideActiveRef.current && guideSupportedRef.current && !a.paused && vocalVoiceRef.current) {
+    if (ctx && guideActiveRef.current && guideSupportedRef.current && desiredPlayingRef.current && musicSourceRef.current && vocalVoiceRef.current) {
       logTv('voix guide activée par geste TV');
       markGuideOk();
     }
@@ -573,14 +813,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       }
       if (opts?.play) {
-        const a = audioRef.current;
         const vb = vocalBufferRef.current;
         const s = stateRef.current;
-        // On ne démarre la voix que quand l'instrumental joue réellement (sinon l'écart
-        // dépendrait du délai de démarrage de l'élément <audio>). L'événement « playing »
-        // de l'instrumental déclenche le départ aligné.
-        if (a && !a.paused && vb && s?.current && vb.songId === s.current.songId) {
-          if (startVocalAt(a.currentTime || 0)) {
+        // On ne démarre la voix que quand l'instrumental joue réellement.
+        if (desiredPlayingRef.current && musicSourceRef.current && !vocalVoiceRef.current && vb && s?.current && vb.songId === s.current.songId) {
+          if (startVocalAt(musicPosition())) {
             guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
             markGuideOk();
             applyGuideVolume();
@@ -588,7 +825,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         }
       }
     },
-    [applyGuideVolume, markGuideOk, startVocalAt, stopVocalSource],
+    [applyGuideVolume, markGuideOk, musicPosition, startVocalAt, stopVocalSource],
   );
 
   const stopAudio = useCallback(
@@ -596,19 +833,12 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       desiredPlayingRef.current = false;
       guideLoadTokenRef.current += 1;
       stopVocalSource();
-      const a = audioRef.current;
-      if (a) {
-        a.pause();
-        if (clearSrc) {
-          a.removeAttribute('src');
-          try {
-            a.load();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
+      stopMusicSource(0.02);
       if (clearSrc) {
+        musicLoadTokenRef.current += 1;
+        musicBufferRef.current = null;
+        pausedPosRef.current = 0;
+        musicEndedRef.current = false;
         guideActiveRef.current = false;
         vocalBufferRef.current = null;
         guideLoadMsgRef.current = 'aucune piste';
@@ -622,7 +852,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         }
       }
     },
-    [stopVocalSource],
+    [stopMusicSource, stopVocalSource],
   );
 
   // Bibliothèque en cache (pour savoir si une chanson a une piste voix même si la file vient d'un ancien téléphone)
@@ -685,48 +915,29 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           setLyrics(marked);
         }
       });
-      // Piste voix guide (Web Audio) : même départ que l'instrumental, réglée par la jauge.
-      // Un seul élément <audio> (l'instrumental) : les TV Samsung/Tizen ne lisent
-      // qu'une seule piste média à la fois.
+      // Instrumental ET voix passent par le même contexte Web Audio (même latence de sortie).
       const withGuide = hasVocalsFor(item) && guideSupportedRef.current;
       guideActiveRef.current = withGuide;
       stopVocalSource();
-      vocalStatsRef.current = { starts: 0, smooth: 0, hard: 0, correcting: false, driftMs: 0 };
-      vocalBufferRef.current = null;
-      const token = ++guideLoadTokenRef.current;
-      const a = audioRef.current;
-      if (a) {
-        a.src = audioUrl(item.songId);
-        a.volume = clamp(next.volume, 0, 1);
-        try {
-          a.currentTime = 0;
-        } catch {
-          /* ignore */
-        }
-        if (withGuide) {
-          initAudioEngine();
-          loadVocalsFor(item, token);
-        } else {
-          guideLoadMsgRef.current = 'pas de piste voix pour cette chanson';
-        }
-        applyGuideVolume();
-        const p = a.play();
-        if (p) {
-          p.then(() => {
-            if (token === guideLoadTokenRef.current && currentUidRef.current === item.uid) maybeStartVocal();
-          }).catch((err: unknown) => {
-            const cur = stateRef.current;
-            if (!cur || !cur.current || cur.current.uid !== item.uid) return;
-            desiredPlayingRef.current = false;
-            commit((d) => {
-              d.playing = false;
-              d.error = "Lecture impossible : " + ((err as Error)?.message || 'erreur inconnue');
-            });
-          });
-        }
+      vocalStatsRef.current = { starts: 0, hard: 0, lastHardAt: -99, driftMs: 0 };
+      // On garde le tampon voix en mémoire si c'est la même chanson (relance / file) ; sinon on le libère.
+      if (vocalBufferRef.current?.songId !== item.songId) vocalBufferRef.current = null;
+      stopMusicSource();
+      pausedPosRef.current = 0;
+      musicEndedRef.current = false;
+      const voiceToken = ++guideLoadTokenRef.current;
+      const musicToken = ++musicLoadTokenRef.current;
+      initAudioEngine();
+      loadMusicFor(item, musicToken);
+      if (withGuide) {
+        loadVocalsFor(item, voiceToken);
+      } else {
+        guideLoadMsgRef.current = 'pas de piste voix pour cette chanson';
       }
+      applyMusicVolume();
+      applyGuideVolume();
     },
-    [applyGuideVolume, commit, hasVocalsFor, initAudioEngine, loadVocalsFor, maybeStartVocal, publish, saveAndSet, stopVocalSource],
+    [applyGuideVolume, applyMusicVolume, commit, hasVocalsFor, initAudioEngine, loadMusicFor, loadVocalsFor, publish, saveAndSet, stopMusicSource, stopVocalSource],
   );
 
   const finishToIdle = useCallback(
@@ -768,6 +979,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     },
     [finishToIdle, startItem],
   );
+  playNextRef.current = playNext;
 
   const startNow = useCallback(
     (item: QueueItem) => {
@@ -870,9 +1082,9 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   useEffect(() => {
     let raf = 0;
     const tick = () => {
-      const a = audioRef.current;
-      if (a && stateRef.current?.current && !a.paused) {
-        setTime((prev) => (Math.abs(prev - a.currentTime) > 0.015 ? a.currentTime : prev));
+      if (stateRef.current?.current && desiredPlayingRef.current && musicSourceRef.current) {
+        const pos = Math.max(0, musicPositionRef.current());
+        setTime((prev) => (Math.abs(prev - pos) > 0.015 ? pos : prev));
       }
       raf = window.requestAnimationFrame(tick);
     };
@@ -880,21 +1092,19 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Asservissement continu de la piste voix (Web Audio).
-  // La source n'est JAMAIS arrêtée/relancée pour un petit écart : on ajuste doucement sa
-  // vitesse (playbackRate ±4 % max) pour que l'écart audible revienne sous quelques ms.
-  // Seul un très grand écart (> 0,45 s : saut de position, longue mise en tampon) déclenche
-  // un fondu croisé vers une source recallee, sans trou ni clic.
+  // Asservissement de la piste voix (Web Audio). Instrumental et voix partagent la même
+  // horloge et la même sortie : l'écart doit rester proche de zéro. La vitesse de la voix
+  // reste à 1 (aucun pompage de hauteur). Sous 45 ms, on ne fait rien ; au-delà, un seul
+  // fondu croisé court recale la voix (délai minimal entre deux recalages).
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = stateRef.current;
-      const a = audioRef.current;
-      if (!s || !s.current || !a) return;
+      if (!s || !s.current) return;
       if (!guideActiveRef.current || !guideSupportedRef.current) return;
       const vb = vocalBufferRef.current;
       if (!vb || vb.songId !== s.current.songId) return;
       if (guideNeedsGestureRef.current) return;
-      if (a.paused || a.ended || !desiredPlayingRef.current) {
+      if (!desiredPlayingRef.current || !musicSourceRef.current) {
         if (vocalVoiceRef.current) stopVocalSource(0.02);
         return;
       }
@@ -912,62 +1122,37 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       }
       if (ctx.state !== 'running') return;
-      const lat = outputLatencyOf(ctx);
-      // Position réellement entendue de la voix = position du tampon au temps courant,
-      // moins la latence de sortie du mélange Web Audio.
+      const manual = normGuideOffset(s.guideOffset) / 1000;
+      const musicT = musicPosition();
       const nominal = anchor.buf + (ctx.currentTime - anchor.ctx) * anchor.rate;
-      const audible = nominal - lat * anchor.rate;
-      const drift = audible - (a.currentTime || 0); // > 0 : la voix est en avance
+      const drift = nominal - musicT + manual; // > 0 : la voix est en avance
       const stats = vocalStatsRef.current;
       stats.driftMs = drift * 1000;
-      const absDrift = Math.abs(drift);
-      if (absDrift > VOCAL_HARD_DRIFT) {
+      if (Math.abs(drift) > VOCAL_DEADBAND && stats.hard < VOCAL_MAX_AUTO && ctx.currentTime - stats.lastHardAt > VOCAL_COOLDOWN) {
         logTv('voix recalée en fondu croisé (écart', Math.round(drift * 1000), 'ms)');
         stats.hard += 1;
-        stats.correcting = false;
-        startVocalAt(a.currentTime || 0, { fade: 0.07 });
+        stats.lastHardAt = ctx.currentTime;
+        startVocalAt(musicT, { fade: 0.06 });
         applyGuideVolume();
-        return;
       }
-      // Correcteur proportionnel doux : vitesse = 1 - k × écart (limité à ±3,5 %).
-      // Sous ±4 ms, on ne touche pas à la vitesse (aucune variation de hauteur inutile).
-      let target = 1;
-      if (absDrift > 0.004) target = 1 - clamp(drift * 1.2, -0.035, 0.035);
-      if (Math.abs(target - 1) > 0.0005) {
-        if (!stats.correcting) {
-          stats.correcting = true;
-          stats.smooth += 1;
-          logTv('recalage doux : écart', Math.round(drift * 1000), 'ms, vitesse', target.toFixed(4));
-        }
-      } else {
-        stats.correcting = false;
-      }
-      if (Math.abs(target - anchor.rate) > 0.0004) {
-        anchor.buf = nominal;
-        anchor.ctx = ctx.currentTime;
-        anchor.rate = target;
-        try {
-          voice.src.playbackRate.setTargetAtTime(target, ctx.currentTime, 0.12);
-        } catch {
-          /* ignore */
-        }
-      }
-    }, 100);
+    }, 200);
     return () => window.clearInterval(id);
-  }, [applyGuideVolume, maybeStartVocal, requireGuideGesture, startVocalAt, stopVocalSource]);
+  }, [applyGuideVolume, maybeStartVocal, musicPosition, requireGuideGesture, startVocalAt, stopVocalSource]);
 
   // Battement de cœur : position publiée toutes les 2 s
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = stateRef.current;
-      const a = audioRef.current;
-      if (!s || !s.current || !a || a.paused) return;
-      s.position = a.currentTime || 0;
-      s.playing = !a.paused && !a.ended;
-      if (isFinite(a.duration) && a.duration > 0) s.duration = a.duration;
-      s.updatedAt = Date.now();
-      setState({ ...s });
-      linkRef.current?.publishState(s);
+      if (!s || !s.current) return;
+      if (desiredPlayingRef.current && musicSourceRef.current) {
+        s.position = Math.max(0, musicPositionRef.current());
+        s.playing = true;
+        const dur = musicBufferRef.current?.buffer.duration;
+        if (dur && isFinite(dur) && dur > 0) s.duration = dur;
+        s.updatedAt = Date.now();
+        setState({ ...s });
+        linkRef.current?.publishState(s);
+      }
     }, 2000);
     return () => window.clearInterval(id);
   }, []);
@@ -1000,7 +1185,6 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     if (!diagOpen) return;
     const refresh = () => {
       const s = stateRef.current;
-      const a = audioRef.current;
       const ctx = audioCtxRef.current;
       const vb = vocalBufferRef.current;
       const voice = vocalVoiceRef.current;
@@ -1010,22 +1194,25 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
       const cur = s?.current;
       const bufReady = !!(cur && vb && vb.songId === cur.songId);
       const stats = vocalStatsRef.current;
-      const lat = ctx ? outputLatencyOf(ctx) : 0;
-      const audiblePos = pos != null ? pos - lat * (anchor?.rate ?? 1) : null;
-      const driftMs = audiblePos != null && a ? Math.round((audiblePos - (a.currentTime || 0)) * 1000) : null;
+      const manualMs = normGuideOffset(s?.guideOffset);
+      const musicT = musicPosition();
+      const musicShown = Math.max(0, musicT);
+      const musicPlaying = desiredPlayingRef.current && !!musicSourceRef.current;
+      const driftMs = pos != null && musicPlaying ? Math.round((pos - musicT) * 1000 + manualMs) : null;
       setDiag({
         ctx: ctx ? `${ctx.state} · ${Math.round(ctx.sampleRate / 1000)} kHz` : 'absent',
-        vocal: bufReady ? `${vb!.buffer.numberOfChannels} canaux · ${vb!.buffer.duration.toFixed(1)} s` : guideLoadMsgRef.current,
+        engine: `même moteur Web Audio (instrumental + voix, latence commune)${isTvTizen() ? ' · décodage mono TV' : ' · stéréo'} · compensation manuelle ${manualMs >= 0 ? '+' : ''}${manualMs} ms`,
+        vocal: bufReady ? `${vb!.buffer.numberOfChannels} canal(aux) · ${vb!.buffer.duration.toFixed(1)} s` : guideLoadMsgRef.current,
         playback:
-          voice && audiblePos != null
-            ? `en lecture · ${audiblePos.toFixed(2)} s · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`
+          voice && pos != null
+            ? `en lecture · ${pos.toFixed(2)} s · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`
             : `arrêtée · ${stats.starts} démarrage${stats.starts > 1 ? 's' : ''} de source`,
         gain: gain ? gain.gain.value.toFixed(2) : '-',
         level: `${Math.round(normGuide(s?.guide) * 100)} % · volume TV ${Math.round(clamp(s?.volume ?? 1, 0, 1) * 100)} %`,
         voicePos: driftMs != null ? `${driftMs} ms` : '-',
         latency: ctx ? latencyDetail(ctx) : '-',
-        corrections: `Recalages : ${stats.smooth + stats.hard} (lisses ${stats.smooth} · fondus ${stats.hard})`,
-        audio: a ? `${a.paused ? 'pause' : 'lecture'} · ${(a.currentTime || 0).toFixed(2)} s` : 'absent',
+        corrections: `Recalages : ${stats.hard} (fondu croisé court) · vitesse voix : ${anchor && Math.abs(anchor.rate - 1) > 0.0005 ? anchor.rate.toFixed(3) : '1.000 (normale)'}`,
+        audio: cur ? `${musicPlaying ? 'lecture' : 'arrêtée'} · ${musicShown.toFixed(2)} s` : 'absent',
         status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
           guideNeedsGesture ? ' — appui requis' : ''
         }`,
@@ -1034,7 +1221,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     refresh();
     const id = window.setInterval(refresh, 500);
     return () => window.clearInterval(id);
-  }, [diagOpen, guideNeedsGesture, vocalPosition]);
+  }, [diagOpen, guideNeedsGesture, musicPosition, vocalPosition]);
 
   // Suivi des demandes en préparation (fichier status/ sur le dépôt)
   useEffect(() => {
@@ -1074,7 +1261,6 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   applyRef.current = (c: Command) => {
     const s = stateRef.current;
     if (!s) return;
-    const a = audioRef.current;
     const p = c.payload || {};
     switch (c.type) {
       case 'add': {
@@ -1166,34 +1352,51 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           if (s.queue.length && startedRef.current) playNext(false);
           return;
         }
-        if (a) {
-          desiredPlayingRef.current = true;
-          // Recale la voix sur l'instrumental (en pause) puis relance les deux.
-          syncGuide({ align: true, play: true });
-          a.play()
-            .then(() => commit((d) => { d.playing = true; d.error = null; }))
-            .catch(() => undefined);
+        desiredPlayingRef.current = true;
+        initAudioEngine();
+        if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => undefined);
+        if (musicSourceRef.current) {
+          /* déjà en lecture */
+        } else if (musicBufferRef.current?.songId === s.current.songId) {
+          startMusicAt(pausedPosRef.current);
+        } else {
+          loadMusicFor(s.current, ++musicLoadTokenRef.current);
         }
+        syncGuide({ align: true, play: true });
+        commit((d) => {
+          d.playing = true;
+          d.error = null;
+        });
         return;
       case 'pause':
         desiredPlayingRef.current = false;
-        if (a) a.pause();
+        stopMusicSource(0.02);
         syncGuide({ align: true, pause: true });
         commit((d) => {
           d.playing = false;
         });
         return;
       case 'toggle':
-        if (s.current && a) {
-          if (a.paused) {
+        if (s.current) {
+          if (!desiredPlayingRef.current) {
             desiredPlayingRef.current = true;
+            initAudioEngine();
+            if (audioCtxRef.current?.state === 'suspended') audioCtxRef.current.resume().catch(() => undefined);
+            if (musicSourceRef.current) {
+              /* déjà en lecture */
+            } else if (musicBufferRef.current?.songId === s.current.songId) {
+              startMusicAt(pausedPosRef.current);
+            } else {
+              loadMusicFor(s.current, ++musicLoadTokenRef.current);
+            }
             syncGuide({ align: true, play: true });
-            a.play()
-              .then(() => commit((d) => { d.playing = true; d.error = null; }))
-              .catch(() => undefined);
+            commit((d) => {
+              d.playing = true;
+              d.error = null;
+            });
           } else {
             desiredPlayingRef.current = false;
-            a.pause();
+            stopMusicSource(0.02);
             syncGuide({ align: true, pause: true });
             commit((d) => {
               d.playing = false;
@@ -1205,10 +1408,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       case 'volume': {
         const v = clamp(Number(p.value), 0, 1);
-        if (a) a.volume = v;
         commit((d) => {
           d.volume = v;
         });
+        applyMusicVolume();
         // La voix guide suit le volume de la TV (volume de la voix uniquement, aucun play/pause).
         applyGuideVolume();
         return;
@@ -1229,6 +1432,20 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         commit((d) => {
           d.lyricsOffset = off;
         });
+        return;
+      }
+      case 'guideOffset': {
+        const ms = normGuideOffset(p.value);
+        commit((d) => {
+          d.guideOffset = ms;
+        });
+        // Le réglage s'applique tout de suite à la chanson en cours, par un fondu croisé court
+        // (aucun arrêt de la musique, aucun trou dans la voix).
+        if (guideActiveRef.current && guideSupportedRef.current && desiredPlayingRef.current && musicSourceRef.current && vocalBufferRef.current && vocalVoiceRef.current) {
+          startVocalAt(musicPosition(), { fade: 0.06 });
+          applyGuideVolume();
+        }
+        logTv('compensation voix guide :', ms, 'ms');
         return;
       }
       case 'request': {
@@ -1274,36 +1491,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   };
 
   const handleStart = () => {
-    // Débloque l'audio dans le geste utilisateur (télécommande OK / clic) :
-    // l'instrumental (un seul élément <audio>) et le contexte Web Audio de la voix.
-    const a = audioRef.current;
-    logTv('Démarrer : déblocage de l’audio et du mélange Web Audio');
-    initAudioEngine();
-    if (a) {
-      try {
-        a.src = SILENT_WAV;
-        a.volume = 0;
-        const pr = a.play();
-        if (pr) {
-          pr.then(() => {
-            // Si une chanson a déjà démarré, ne pas mettre l'instrumental en pause !
-            if (a.src !== SILENT_WAV) return;
-            a.pause();
-            a.volume = clamp(stateRef.current?.volume ?? 1, 0, 1);
-            if (startedRef.current) {
-              const s = stateRef.current;
-              if (s && !s.current && s.queue.length) {
-                const [first, ...rest] = s.queue;
-                stateRef.current = { ...s, queue: rest };
-                startItem(first);
-              }
-            }
-          }).catch(() => undefined);
-        }
-      } catch {
-        /* ignore */
-      }
-    }
+    // Débloque le Web Audio dans le geste utilisateur (télécommande OK / clic).
+    logTv('Démarrer : déblocage du moteur Web Audio (instrumental + voix)');
+    const ctx = initAudioEngine();
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => undefined);
     startedRef.current = true;
     setStarted(true);
     const s = stateRef.current;
@@ -1318,33 +1509,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     desiredPlayingRef.current = false;
     playNext(true);
   };
-
-  /** L'instrumental se met en pause : la voix s'arrête aussi (elle repart sur « playing »). */
-  const handleMainPause = () => {
-    const a = audioRef.current;
-    if (!a || a.paused) stopVocalSource(0.03);
-  };
-
-  /** L'instrumental démarre ou reprend : on aligne la voix si elle est prête. */
-  const handleMainPlaying = () => {
-    maybeStartVocal();
-  };
-
-  const handleError = () => {
-    const s = stateRef.current;
-    if (!s || !s.current) return;
-    const failed = s.current;
-    desiredPlayingRef.current = false;
-    commit((d) => {
-      d.error = `Impossible de lire « ${failed.title} ».`;
-      d.playing = false;
-    });
-    if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
-    skipTimerRef.current = window.setTimeout(() => {
-      const now = stateRef.current;
-      if (now && now.current && now.current.uid === failed.uid) playNext(false);
-    }, 3500);
-  };
+  onEndedRef.current = handleEnded;
 
   const current = state?.current ?? null;
   const lyricsOffset = normOffset(state?.lyricsOffset);
@@ -1353,8 +1518,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
 
   return (
     <div className={`tv ${current ? 'tv-playing' : ''}`} style={{ ['--hue' as string]: hue }} onClick={!started ? handleStart : undefined}>
-      <audio ref={audioRef} preload="auto" onEnded={handleEnded} onError={handleError} onPause={handleMainPause} onPlaying={handleMainPlaying} />
-      {/* Piste voix guide : mélangée par Web Audio (pas de 2e <audio>, limite des TV Samsung/Tizen) */}
+      {/* Instrumental et voix guide sont lus par le même moteur Web Audio (aucun élément <audio>) */}
 
       <div className="tv-bg" aria-hidden="true">
         <div className="blob blob-1" />
@@ -1434,6 +1598,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
                 <div className="tv-diag" role="status">
                   <div className="tv-diag-title">Diagnostic voix guide TV</div>
                   <div>Mélange : {diag.ctx}</div>
+                  <div>Moteur audio : {diag.engine}</div>
                   <div>Piste voix : {diag.vocal}</div>
                   <div>Lecture voix : {diag.playback}</div>
                   <div>Gain voix : {diag.gain} ({diag.level})</div>

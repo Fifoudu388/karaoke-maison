@@ -37,6 +37,15 @@ export function vocalsUrl(songId: string): string {
   return `${AUDIO_BASE}/${encodeURIComponent(songId)}.vocals.mp3`;
 }
 
+/**
+ * Instrumental servi depuis la même branche CORS que la voix. La TV décode les deux
+ * pistes dans le même contexte Web Audio (AudioBuffer) : elles ont alors exactement
+ * la même latence de sortie, indispensable sur Tizen.
+ */
+export function instrumentalCorsUrl(songId: string): string {
+  return `${AUDIO_BASE}/${encodeURIComponent(songId)}.mp3`;
+}
+
 export function lyricsUrl(songId: string): string {
   return `${LIBRARY_BASE}/lyrics/${encodeURIComponent(songId)}.json`;
 }
