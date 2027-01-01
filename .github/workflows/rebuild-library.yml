@@ -51,7 +51,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install --quiet "yt-dlp[default]" "demucs==4.1.0" numpy "pyyaml"
+          python -m pip install --quiet "yt-dlp[default]" "demucs==4.1.0" numpy "pyyaml" faster-whisper
 
       - name: Fournisseur PO token bgutil (gratuit, open source)
         run: bash scripts/start_pot_provider.sh
@@ -76,6 +76,8 @@ jobs:
           IDS: ${{ inputs.ids }}
           URLS: ${{ inputs.urls }}
           SOURCE_MODE: youtube
+          AUTO_ALIGN: "1"
+          WHISPER_MODEL: base
           YT_COOKIES_PATH: cookies.txt
         run: |
           python3 - <<'PY'
