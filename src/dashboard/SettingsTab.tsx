@@ -278,7 +278,7 @@ export function SettingsTab({ dash }: { dash: Dash }) {
           <p className="settings-hint">
             La TV n'a pas pu lire la piste voix : la jauge est désactivée sur cette TV et la musique reste en instrumental seul.{' '}
             {tvGuideError ? <>Détail : {tvGuideError} </> : null}
-            Recharge la page TV puis réessaie ; si le message revient, cette TV ne gère pas deux pistes audio en même temps.
+Ouvre le diagnostic sur l'écran TV (petit bouton « Diagnostic » en bas, ou touche « 0 » de la télécommande) puis recharge la page TV pour réessayer.
           </p>
         ) : null}
         {!tvGuideUnavailable && tvGuideNeedsGesture ? (

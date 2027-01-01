@@ -42,6 +42,20 @@ function normOffset(v: unknown): number {
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 
+const TV_DIAG_KEY = 'km.tv.diag.v1';
+
+type TvDiag = {
+  ctx: string;
+  vocal: string;
+  playback: string;
+  gain: string;
+  level: string;
+  voicePos: string;
+  audio: string;
+  status: string;
+};
+const EMPTY_DIAG: TvDiag = { ctx: '-', vocal: '-', playback: '-', gain: '-', level: '-', voicePos: '-', audio: '-', status: '-' };
+
 /** Trace claire des événements audio de la TV (console du navigateur TV). */
 function logTv(...args: unknown[]) {
   console.log('[karaoke-tv]', ...args);
@@ -123,16 +137,26 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const stateRef = useRef<KaraokeState | null>(null);
   const linkRef = useRef<RoomLink | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const vocalsRef = useRef<HTMLAudioElement | null>(null);
   const guideActiveRef = useRef(false);
   const guideSupportedRef = useRef(true);
   const guideLoadTokenRef = useRef(0);
-  const guidePlayAttemptRef = useRef(0);
-  const guidePlayStartRef = useRef(0);
-  const guideStartedUidRef = useRef<string | null>(null);
+  const guideLoadMsgRef = useRef('aucune piste');
   const guideNeedsGestureRef = useRef(false);
   const desiredPlayingRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const vocalGainRef = useRef<GainNode | null>(null);
+  const vocalBufferRef = useRef<{ songId: string; buffer: AudioBuffer } | null>(null);
+  const vocalSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const vocalSourceInfoRef = useRef<{ offset: number; ctxStart: number } | null>(null);
   const [guideNeedsGesture, setGuideNeedsGesture] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(() => {
+    try {
+      return localStorage.getItem(TV_DIAG_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [diag, setDiag] = useState<TvDiag>(EMPTY_DIAG);
   const libraryRef = useRef<Map<string, Song>>(new Map());
   const currentUidRef = useRef<string | null>(null);
   const startedRef = useRef(false);
@@ -176,32 +200,79 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     [publish, saveAndSet, syncAudio],
   );
 
-  // Niveau de la piste voix : volume TV × jauge « Voix guide ».
-  // Ne touche QUE le volume / mute de la piste voix, jamais l'instrumental.
+  // ---------------------------------------------------------------------------
+  // Voix guide (Web Audio) : les navigateurs de TV Samsung/Tizen ne peuvent lire
+  // qu'une seule piste audio à la fois (deux <audio> se mettent en pause l'un
+  // l'autre). L'instrumental reste dans l'unique élément <audio> ; la voix est
+  // téléchargée puis décodée dans un AudioBuffer et mélangée par Web Audio,
+  // avec le gain réglé par la jauge « Voix guide ». Un seul flux de sortie.
+  // ---------------------------------------------------------------------------
+
+  const initAudioEngine = useCallback(() => {
+    if (audioCtxRef.current) {
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => undefined);
+      }
+      return audioCtxRef.current;
+    }
+    const AC: typeof AudioContext | undefined =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    try {
+      const ctx = new AC();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(ctx.destination);
+      audioCtxRef.current = ctx;
+      vocalGainRef.current = gain;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+      return ctx;
+    } catch (err) {
+      logTv('Web Audio indisponible :', err);
+      return null;
+    }
+  }, []);
+
+  // Niveau de la piste voix : volume TV × jauge « Voix guide ». Ne touche QUE le gain de la voix.
   const applyGuideVolume = useCallback(() => {
-    const v = vocalsRef.current;
-    if (!v) return;
+    const gain = vocalGainRef.current;
+    if (!gain) return;
     const s = stateRef.current;
     const master = clamp(s?.volume ?? 1, 0, 1);
     const level = normGuide(s?.guide);
     const active = guideActiveRef.current && guideSupportedRef.current;
-    if (!active) {
-      v.muted = true;
-      try {
-        v.volume = 0;
-      } catch {
-        /* ignore */
-      }
-      return;
-    }
-    // La piste voix reste démêlée (muted=false) et c'est le volume qui tombe à 0 à 0 % :
-    // changer la jauge ne fait que modifier ce volume, sans jamais relancer la lecture.
-    v.muted = false;
+    const target = active ? clamp(master * level, 0, 1) : 0;
     try {
-      v.volume = clamp(master * level, 0, 1);
+      gain.gain.value = target;
     } catch {
       /* ignore */
     }
+  }, []);
+
+  const stopVocalSource = useCallback(() => {
+    const src = vocalSourceRef.current;
+    vocalSourceRef.current = null;
+    vocalSourceInfoRef.current = null;
+    if (src) {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        /* ignore */
+      }
+      try {
+        src.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  const vocalPosition = useCallback((): number | null => {
+    const ctx = audioCtxRef.current;
+    const info = vocalSourceInfoRef.current;
+    if (!ctx || !info || !vocalSourceRef.current) return null;
+    return info.offset + (ctx.currentTime - info.ctxStart);
   }, []);
 
   const hasVocalsFor = useCallback(
@@ -209,21 +280,52 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     [],
   );
 
+  /** Démarre la voix à la position demandée (secondes), si le tampon est chargé. */
+  const startVocalAt = useCallback(
+    (offset: number) => {
+      const ctx = audioCtxRef.current;
+      const gain = vocalGainRef.current;
+      const vb = vocalBufferRef.current;
+      if (!ctx || !gain || !vb) return false;
+      stopVocalSource();
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+        const src = ctx.createBufferSource();
+        src.buffer = vb.buffer;
+        src.connect(gain);
+        const safe = clamp(offset, 0, Math.max(0, vb.buffer.duration - 0.02));
+        src.start(0, safe);
+        vocalSourceRef.current = src;
+        vocalSourceInfoRef.current = { offset: safe, ctxStart: ctx.currentTime };
+        src.onended = () => {
+          if (vocalSourceRef.current === src) {
+            vocalSourceRef.current = null;
+            vocalSourceInfoRef.current = null;
+          }
+        };
+        return true;
+      } catch (err) {
+        logTv('échec du démarrage de la voix :', err);
+        return false;
+      }
+    },
+    [stopVocalSource],
+  );
+
   /** La TV ne peut pas lire la piste voix : on désactive proprement la jauge, sans bloquer l'instrumental. */
   const failGuide = useCallback(
     (reason: string) => {
-      if (!guideSupportedRef.current && !guideNeedsGestureRef.current) return;
       guideSupportedRef.current = false;
       guideActiveRef.current = false;
       guideLoadTokenRef.current += 1;
       guideNeedsGestureRef.current = false;
+      guideLoadMsgRef.current = reason;
       setGuideNeedsGesture(false);
-      const v = vocalsRef.current;
-      if (v) {
+      stopVocalSource();
+      const gain = vocalGainRef.current;
+      if (gain) {
         try {
-          v.pause();
-          v.muted = true;
-          v.volume = 0;
+          gain.gain.value = 0;
         } catch {
           /* ignore */
         }
@@ -235,7 +337,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         d.guideNeedsGesture = false;
       });
     },
-    [commit],
+    [commit, stopVocalSource],
   );
 
   const markGuideOk = useCallback(() => {
@@ -255,138 +357,174 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }
   }, [commit]);
 
-  /** Gère un refus de play() de la piste voix : geste TV demandé, ou jauge désactivée avec message clair. */
-  const handleGuidePlayError = useCallback(
-    (err: unknown) => {
-      const name = (err as DOMException)?.name || 'Error';
-      logTv('piste voix : play() refusé', name, (err as Error)?.message || '');
-      // AbortError = chargement remplacé par une autre chanson : normal, on ignore.
-      if (name === 'AbortError') return;
-      if (name === 'NotAllowedError') {
-        // Politique d'autoplay de la TV : il faut un appui sur l'écran TV pour cette piste.
-        guideNeedsGestureRef.current = true;
-        setGuideNeedsGesture(true);
-        commit((d) => {
-          d.guideNeedsGesture = true;
-          d.guideError = null;
-        });
+  /** Démarre la voix si le tampon de la chanson courante est chargé et que l'instrumental avance. */
+  const maybeStartVocal = useCallback(() => {
+    const s = stateRef.current;
+    const a = audioRef.current;
+    const vb = vocalBufferRef.current;
+    if (!s || !s.current || !a || !vb || vb.songId !== s.current.songId) return;
+    if (!guideActiveRef.current || !guideSupportedRef.current) return;
+    if (a.paused || a.ended || !desiredPlayingRef.current) return;
+    if (vocalSourceRef.current) return;
+    if (startVocalAt(a.currentTime || 0)) {
+      guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
+      markGuideOk();
+      applyGuideVolume();
+    }
+  }, [applyGuideVolume, markGuideOk, startVocalAt]);
+
+  /** Refus / suspension du contexte audio : un appui sur l'écran TV débloque la voix. */
+  const requireGuideGesture = useCallback(() => {
+    if (guideNeedsGestureRef.current) return;
+    guideNeedsGestureRef.current = true;
+    setGuideNeedsGesture(true);
+    commit((d) => {
+      d.guideNeedsGesture = true;
+      d.guideError = null;
+    });
+  }, [commit]);
+
+  /** Charge et décode la piste voix de la chanson (Web Audio). */
+  const loadVocalsFor = useCallback(
+    (item: QueueItem, token: number) => {
+      const ctx = initAudioEngine();
+      if (!ctx) {
+        failGuide('Web Audio indisponible sur ce navigateur TV.');
         return;
       }
-      failGuide(`La TV a refusé de lire la piste voix (${name}).`);
+      const existing = vocalBufferRef.current;
+      if (existing && existing.songId === item.songId) {
+        guideLoadMsgRef.current = `chargée (${existing.buffer.duration.toFixed(1)} s)`;
+        maybeStartVocal();
+        return;
+      }
+      vocalBufferRef.current = null;
+      stopVocalSource();
+      const url = vocalsUrl(item.songId);
+      guideLoadMsgRef.current = 'chargement…';
+      logTv('chargement de la piste voix :', url);
+      fetch(url)
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then(
+          (ab) =>
+            new Promise<AudioBuffer>((resolve, reject) => {
+              let settled = false;
+              const ok = (b: AudioBuffer) => {
+                if (!settled) {
+                  settled = true;
+                  resolve(b);
+                }
+              };
+              const ko = (e: unknown) => {
+                if (!settled) {
+                  settled = true;
+                  reject(e instanceof Error ? e : new Error('décodage impossible'));
+                }
+              };
+              try {
+                const p = ctx.decodeAudioData(ab, ok, ko);
+                if (p && typeof p.then === 'function') p.then(ok, ko);
+              } catch (e) {
+                ko(e);
+              }
+            }),
+        )
+        .then((buffer) => {
+          if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          vocalBufferRef.current = { songId: item.songId, buffer };
+          guideLoadMsgRef.current = `chargée (${buffer.duration.toFixed(1)} s)`;
+          logTv('piste voix prête (Web Audio) :', buffer.duration.toFixed(1), 's');
+          maybeStartVocal();
+        })
+        .catch((err: unknown) => {
+          if (token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
+          const msg = (err as Error)?.message || 'erreur réseau';
+          logTv('échec chargement piste voix :', msg);
+          failGuide(`La TV n'a pas pu charger la piste voix (${msg}).`);
+        });
     },
-    [commit, failGuide],
+    [failGuide, initAudioEngine, maybeStartVocal, stopVocalSource],
   );
 
-  /** Relance la piste voix depuis l'écran TV (appelé dans un vrai geste utilisateur). */
+  /** Relance la voix depuis l'écran TV (appelé dans un vrai geste utilisateur). */
   const activateGuideFromGesture = useCallback(() => {
-    const v = vocalsRef.current;
+    const ctx = initAudioEngine();
+    if (ctx) ctx.resume().catch(() => undefined);
+    guideNeedsGestureRef.current = false;
+    setGuideNeedsGesture(false);
+    maybeStartVocal();
+    applyGuideVolume();
     const a = audioRef.current;
-    if (!v || !a || !guideActiveRef.current) return;
-    try {
-      guideNeedsGestureRef.current = false;
-      setGuideNeedsGesture(false);
-      v.muted = false;
-      if (v.readyState >= 1) {
-        try {
-          v.currentTime = a.currentTime || 0;
-        } catch {
-          /* ignore */
-        }
-      }
-      guidePlayStartRef.current = Date.now();
-      guideStartedUidRef.current = stateRef.current?.current?.uid || null;
-      const p = v.play();
-      if (p) {
-        p.then(() => {
-          logTv('voix guide activée par geste TV');
-          markGuideOk();
-          applyGuideVolume();
-        }).catch((err: unknown) => {
-          const name = (err as DOMException)?.name;
-          if (name === 'AbortError') return;
-          failGuide(`La TV a refusé de lire la piste voix (${name || 'erreur'}).`);
-        });
-      }
-    } catch (err) {
-      const name = (err as DOMException)?.name;
-      failGuide(`La TV a refusé de lire la piste voix (${name || 'erreur'}).`);
+    if (ctx && a && guideActiveRef.current && guideSupportedRef.current && !a.paused && vocalSourceRef.current) {
+      logTv('voix guide activée par geste TV');
+      markGuideOk();
     }
-  }, [applyGuideVolume, failGuide, markGuideOk]);
+  }, [applyGuideVolume, initAudioEngine, markGuideOk, maybeStartVocal]);
 
   /** Aligne / lance / arrête UNIQUEMENT la piste voix (l'instrumental n'est jamais touché ici). */
   const syncGuide = useCallback(
     (opts?: { align?: boolean; play?: boolean; pause?: boolean }) => {
-      const v = vocalsRef.current;
-      const a = audioRef.current;
-      if (!v) return;
       if (!guideActiveRef.current || !guideSupportedRef.current) {
-        v.muted = true;
+        applyGuideVolume();
         return;
       }
-      if (opts?.align && a) {
-        // On recale la voix sur l'instrumental seulement au démarrage, en pause ou à la reprise.
-        if (v.readyState >= 1) {
+      applyGuideVolume();
+      if (opts?.pause) {
+        stopVocalSource();
+        return;
+      }
+      if (opts?.play) {
+        const a = audioRef.current;
+        const vb = vocalBufferRef.current;
+        const s = stateRef.current;
+        if (a && vb && s?.current && vb.songId === s.current.songId) {
+          if (startVocalAt(a.currentTime || 0)) {
+            guideLoadMsgRef.current = `en lecture (${vb.buffer.duration.toFixed(1)} s)`;
+            markGuideOk();
+            applyGuideVolume();
+          }
+        }
+      }
+    },
+    [applyGuideVolume, markGuideOk, startVocalAt, stopVocalSource],
+  );
+
+  const stopAudio = useCallback(
+    (clearSrc = false) => {
+      desiredPlayingRef.current = false;
+      guideLoadTokenRef.current += 1;
+      stopVocalSource();
+      const a = audioRef.current;
+      if (a) {
+        a.pause();
+        if (clearSrc) {
+          a.removeAttribute('src');
           try {
-            v.currentTime = a.currentTime || 0;
+            a.load();
           } catch {
             /* ignore */
           }
         }
       }
-      applyGuideVolume();
-      if (opts?.pause) {
-        try {
-          v.pause();
-        } catch {
-          /* ignore */
-        }
-      }
-      if (opts?.play) {
-        guidePlayStartRef.current = Date.now();
-        guideStartedUidRef.current = stateRef.current?.current?.uid || null;
-        const pr = v.play();
-        if (pr) {
-          pr.then(() => {
-            markGuideOk();
-            applyGuideVolume();
-          }).catch(handleGuidePlayError);
+      if (clearSrc) {
+        guideActiveRef.current = false;
+        vocalBufferRef.current = null;
+        guideLoadMsgRef.current = 'aucune piste';
+        const gain = vocalGainRef.current;
+        if (gain) {
+          try {
+            gain.gain.value = 0;
+          } catch {
+            /* ignore */
+          }
         }
       }
     },
-    [applyGuideVolume, handleGuidePlayError, markGuideOk],
+    [stopVocalSource],
   );
-
-  const stopAudio = useCallback((clearSrc = false) => {
-    desiredPlayingRef.current = false;
-    guideLoadTokenRef.current += 1;
-    const a = audioRef.current;
-    if (a) {
-      a.pause();
-      if (clearSrc) {
-        a.removeAttribute('src');
-        try {
-          a.load();
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    const v = vocalsRef.current;
-    if (v) {
-      v.pause();
-      if (clearSrc) {
-        guideActiveRef.current = false;
-        v.muted = true;
-        v.volume = 0;
-        v.removeAttribute('src');
-        try {
-          v.load();
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-  }, []);
 
   // Bibliothèque en cache (pour savoir si une chanson a une piste voix même si la file vient d'un ancien téléphone)
   useEffect(() => {
@@ -448,62 +586,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           setLyrics(marked);
         }
       });
-      // Piste voix guide : même départ que l'instrumental, volume seul réglé par la jauge.
-      // On ne touche jamais à l'instrumental ici (ni pause, ni currentTime pendant la lecture).
+      // Piste voix guide (Web Audio) : même départ que l'instrumental, réglée par la jauge.
+      // Un seul élément <audio> (l'instrumental) : les TV Samsung/Tizen ne lisent
+      // qu'une seule piste média à la fois.
       const withGuide = hasVocalsFor(item) && guideSupportedRef.current;
       guideActiveRef.current = withGuide;
-      const v = vocalsRef.current;
+      stopVocalSource();
+      vocalBufferRef.current = null;
       const token = ++guideLoadTokenRef.current;
-      if (v) {
-        v.pause();
-        if (withGuide) {
-          v.muted = true;
-          v.volume = 0;
-          try {
-            v.src = vocalsUrl(item.songId);
-            v.currentTime = 0;
-          } catch {
-            /* ignore */
-          }
-          // On attend que la piste voix soit prête, on l'aligne sur l'instrumental, puis on la lance.
-          let tried = false;
-          const startVocals = () => {
-            if (tried || token !== guideLoadTokenRef.current || currentUidRef.current !== item.uid) return;
-            if (v.readyState < 1) return;
-            if (!guideActiveRef.current || !guideSupportedRef.current) return;
-            tried = true;
-            const a2 = audioRef.current;
-            try {
-              if (a2) v.currentTime = a2.currentTime || 0;
-            } catch {
-              /* ignore */
-            }
-            applyGuideVolume();
-            logTv('piste voix prête : lancement à', (a2?.currentTime || 0).toFixed(2), 's, volume', v.volume.toFixed(2));
-            guidePlayStartRef.current = Date.now();
-            guideStartedUidRef.current = item.uid;
-            const pv = v.play();
-            if (pv) {
-              pv.then(() => {
-                if (token !== guideLoadTokenRef.current) return;
-                markGuideOk();
-                applyGuideVolume();
-              }).catch(handleGuidePlayError);
-            }
-          };
-          v.addEventListener('loadedmetadata', startVocals, { once: true });
-          v.addEventListener('canplay', startVocals, { once: true });
-        } else {
-          v.muted = true;
-          v.volume = 0;
-          v.removeAttribute('src');
-          try {
-            v.load();
-          } catch {
-            /* ignore */
-          }
-        }
-      }
       const a = audioRef.current;
       if (a) {
         a.src = audioUrl(item.songId);
@@ -513,10 +603,18 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         } catch {
           /* ignore */
         }
-        if (withGuide) applyGuideVolume();
+        if (withGuide) {
+          initAudioEngine();
+          loadVocalsFor(item, token);
+        } else {
+          guideLoadMsgRef.current = 'pas de piste voix pour cette chanson';
+        }
+        applyGuideVolume();
         const p = a.play();
         if (p) {
-          p.catch((err: unknown) => {
+          p.then(() => {
+            if (token === guideLoadTokenRef.current && currentUidRef.current === item.uid) maybeStartVocal();
+          }).catch((err: unknown) => {
             const cur = stateRef.current;
             if (!cur || !cur.current || cur.current.uid !== item.uid) return;
             desiredPlayingRef.current = false;
@@ -528,7 +626,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         }
       }
     },
-    [applyGuideVolume, commit, handleGuidePlayError, hasVocalsFor, markGuideOk, publish, saveAndSet],
+    [applyGuideVolume, commit, hasVocalsFor, initAudioEngine, loadVocalsFor, maybeStartVocal, publish, saveAndSet, stopVocalSource],
   );
 
   const finishToIdle = useCallback(
@@ -682,41 +780,41 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Surveillance douce de la piste voix uniquement (jamais l'instrumental) :
-  // si la TV a mis la voix en pause, on tente de la relancer au maximum une fois toutes les 1,5 s.
+  // Surveillance douce de la piste voix (Web Audio) : relance si arrêtée, recale la dérive.
   useEffect(() => {
     const id = window.setInterval(() => {
       const s = stateRef.current;
       const a = audioRef.current;
-      const v = vocalsRef.current;
-      if (!s || !s.current || !a || !v) return;
+      if (!s || !s.current || !a) return;
       if (!guideActiveRef.current || !guideSupportedRef.current) return;
-      // En attente d'un appui sur l'écran TV (politique d'autoplay) : on ne réessaie pas sans geste.
+      const vb = vocalBufferRef.current;
+      if (!vb || vb.songId !== s.current.songId) return;
       if (guideNeedsGestureRef.current) return;
-      if (a.paused || !desiredPlayingRef.current) return;
-      if (!v.paused && !v.ended) return;
-      if (v.ended && (a.ended || a.currentTime > (a.duration || 0) - 0.4)) return;
-      const now = Date.now();
-      if (now - guidePlayAttemptRef.current < 1500) return;
-      guidePlayAttemptRef.current = now;
-      logTv('piste voix arrêtée pendant la lecture : relance douce à', (a.currentTime || 0).toFixed(2), 's');
-      try {
-        if (v.readyState >= 1) v.currentTime = a.currentTime || 0;
-      } catch {
-        /* ignore */
+      if (a.paused || a.ended || !desiredPlayingRef.current) {
+        if (vocalSourceRef.current) stopVocalSource();
+        return;
       }
-      guidePlayStartRef.current = Date.now();
-      guideStartedUidRef.current = s.current.uid;
-      const p = v.play();
-      if (p) {
-        p.then(() => {
-          markGuideOk();
+      if (!vocalSourceRef.current) {
+        maybeStartVocal();
+        return;
+      }
+      const pos = vocalPosition();
+      if (pos != null) {
+        const drift = Math.abs(pos - (a.currentTime || 0));
+        if (drift > 0.2) {
+          logTv('voix recalée sur l’instrumental (écart', drift.toFixed(2), 's)');
+          startVocalAt(a.currentTime || 0);
           applyGuideVolume();
-        }).catch(handleGuidePlayError);
+        }
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().then(() => maybeStartVocal()).catch(() => undefined);
+        requireGuideGesture();
       }
     }, 900);
     return () => window.clearInterval(id);
-  }, [applyGuideVolume, handleGuidePlayError, markGuideOk]);
+  }, [applyGuideVolume, maybeStartVocal, requireGuideGesture, startVocalAt, stopVocalSource, vocalPosition]);
 
   // Battement de cœur : position publiée toutes les 2 s
   useEffect(() => {
@@ -733,6 +831,60 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     }, 2000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Diagnostic TV : petit bouton en bas ou touche « d » / « 0 » de la télécommande.
+  const toggleDiag = useCallback(() => {
+    setDiagOpen((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem(TV_DIAG_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'd' && e.key !== 'D' && e.key !== '0') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      toggleDiag();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleDiag]);
+
+  useEffect(() => {
+    if (!diagOpen) return;
+    const refresh = () => {
+      const s = stateRef.current;
+      const a = audioRef.current;
+      const ctx = audioCtxRef.current;
+      const vb = vocalBufferRef.current;
+      const src = vocalSourceRef.current;
+      const gain = vocalGainRef.current;
+      const pos = vocalPosition();
+      const cur = s?.current;
+      const bufReady = !!(cur && vb && vb.songId === cur.songId);
+      setDiag({
+        ctx: ctx ? `${ctx.state} · ${Math.round(ctx.sampleRate / 1000)} kHz` : 'absent',
+        vocal: bufReady ? `${vb!.buffer.numberOfChannels} canaux · ${vb!.buffer.duration.toFixed(1)} s` : guideLoadMsgRef.current,
+        playback: src && pos != null ? `en lecture · ${pos.toFixed(2)} s` : 'arrêtée',
+        gain: gain ? gain.gain.value.toFixed(2) : '-',
+        level: `${Math.round(normGuide(s?.guide) * 100)} % · volume TV ${Math.round(clamp(s?.volume ?? 1, 0, 1) * 100)} %`,
+        voicePos: pos != null && a ? `${(pos - (a.currentTime || 0)).toFixed(2)} s` : '-',
+        audio: a ? `${a.paused ? 'pause' : 'lecture'} · ${(a.currentTime || 0).toFixed(2)} s` : 'absent',
+        status: `voix guide ${guideActiveRef.current ? 'active' : 'inactive'}${guideSupportedRef.current ? '' : ' (désactivée)'}${s?.guideError ? ' — ' + s.guideError : ''}${
+          guideNeedsGesture ? ' — appui requis' : ''
+        }`,
+      });
+    };
+    refresh();
+    const id = window.setInterval(refresh, 500);
+    return () => window.clearInterval(id);
+  }, [diagOpen, guideNeedsGesture, vocalPosition]);
 
   // Suivi des demandes en préparation (fichier status/ sur le dépôt)
   useEffect(() => {
@@ -916,10 +1068,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         commit((d) => {
           d.guide = g;
         });
-        // Bouger la jauge ne change QUE le volume de la piste voix :
-        // jamais de play(), pause() ni currentTime() ici (c'est ce qui figeait la musique sur la TV).
+        // Bouger la jauge ne change QUE le gain de la voix :
+        // jamais de play(), pause() ni currentTime() ici (la musique ne bouge pas).
         applyGuideVolume();
-        logTv('jauge voix guide :', Math.round(g * 100) + '%, voix', (vocalsRef.current?.volume ?? 0).toFixed(2));
+        logTv('jauge voix guide :', Math.round(g * 100) + '%, gain', (vocalGainRef.current?.gain.value ?? 0).toFixed(2));
         return;
       }
       case 'lyricsOffset': {
@@ -972,35 +1124,11 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   };
 
   const handleStart = () => {
-    // Débloque l'audio dans le geste utilisateur (télécommande OK / clic), pour l'instrumental ET la voix guide.
-    // Les deux éléments sont « autorisés » par ce geste : c'est indispensable sur les navigateurs de TV.
+    // Débloque l'audio dans le geste utilisateur (télécommande OK / clic) :
+    // l'instrumental (un seul élément <audio>) et le contexte Web Audio de la voix.
     const a = audioRef.current;
-    const v = vocalsRef.current;
-    logTv('Démarrer : déblocage des deux pistes audio');
-    if (v) {
-      try {
-        v.muted = false;
-        v.volume = 0;
-        v.src = SILENT_WAV;
-        const pv = v.play();
-        if (pv) {
-          pv.then(() => {
-            // Ne touche pas à la piste voix si une chanson a déjà pris sa place entre-temps.
-            if (v.src !== SILENT_WAV) return;
-            v.pause();
-            v.muted = true;
-            v.removeAttribute('src');
-            try {
-              v.load();
-            } catch {
-              /* ignore */
-            }
-          }).catch((err: unknown) => logTv('déblocage voix : play() refusé', (err as DOMException)?.name));
-        }
-      } catch {
-        /* ignore */
-      }
-    }
+    logTv('Démarrer : déblocage de l’audio et du mélange Web Audio');
+    initAudioEngine();
     if (a) {
       try {
         a.src = SILENT_WAV;
@@ -1041,49 +1169,15 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     playNext(true);
   };
 
-  /**
-   * Détecte le conflit des navigateurs TV qui n'acceptent qu'un seul flux audio :
-   * quand la piste voix démarre et met l'instrumental en pause, on désactive la voix guide
-   * et on relance l'instrumental (la musique ne reste jamais figée).
-   */
+  /** L'instrumental se met en pause : la voix s'arrête aussi (elle repart sur « playing »). */
   const handleMainPause = () => {
-    const s = stateRef.current;
-    if (!s || !s.current || !desiredPlayingRef.current) return;
     const a = audioRef.current;
-    // Un pause événementiel peut arriver en retard (changement de src, fin de piste) :
-    // on ne réagit que si l'instrumental est réellement en pause.
-    if (!a || !a.paused) return;
-    // Conflit uniquement si la voix venait juste d'être lancée pour cette chanson.
-    if (guideStartedUidRef.current !== s.current.uid) return;
-    if (Date.now() - guidePlayStartRef.current > 2000) return;
-    const v = vocalsRef.current;
-    if (guideActiveRef.current && guideSupportedRef.current && v && !v.paused && !v.ended) {
-      logTv('conflit détecté : la piste voix a mis l’instrumental en pause');
-      failGuide('Cette TV ne peut pas lire deux pistes audio en même temps (conflit détecté).');
-      desiredPlayingRef.current = true;
-      a.play()
-        .then(() => commit((d) => { d.playing = true; d.error = null; }))
-        .catch(() => undefined);
-    }
+    if (!a || a.paused) stopVocalSource();
   };
 
-  /** Piste voix absente ou illisible pour cette chanson : l'instrumental continue, sans erreur. */
-  const handleVocalsError = () => {
-    const v = vocalsRef.current;
-    logTv('erreur piste voix (absente ou illisible)', v?.error?.code, v?.error?.message || '');
-    guideLoadTokenRef.current += 1;
-    guideActiveRef.current = false;
-    if (v) {
-      v.muted = true;
-      v.volume = 0;
-      v.pause();
-      v.removeAttribute('src');
-      try {
-        v.load();
-      } catch {
-        /* ignore */
-      }
-    }
+  /** L'instrumental démarre ou reprend : on aligne la voix si elle est prête. */
+  const handleMainPlaying = () => {
+    maybeStartVocal();
   };
 
   const handleError = () => {
@@ -1109,9 +1203,8 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
 
   return (
     <div className={`tv ${current ? 'tv-playing' : ''}`} style={{ ['--hue' as string]: hue }} onClick={!started ? handleStart : undefined}>
-      <audio ref={audioRef} preload="auto" onEnded={handleEnded} onError={handleError} onPause={handleMainPause} />
-      {/* Piste voix guide : jouée en même temps que l'instrumental, au niveau de la jauge « Voix guide » */}
-      <audio ref={vocalsRef} preload="auto" muted onError={handleVocalsError} />
+      <audio ref={audioRef} preload="auto" onEnded={handleEnded} onError={handleError} onPause={handleMainPause} onPlaying={handleMainPlaying} />
+      {/* Piste voix guide : mélangée par Web Audio (pas de 2e <audio>, limite des TV Samsung/Tizen) */}
 
       <div className="tv-bg" aria-hidden="true">
         <div className="blob blob-1" />
@@ -1181,6 +1274,25 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
               <Icon name="mic" size={26} />
               <span>Activer la voix guide</span>
             </button>
+          ) : null}
+          {started ? (
+            <div className="tv-diag-zone">
+              <button type="button" className="tv-diag-toggle" onClick={toggleDiag} aria-label="Afficher ou masquer le diagnostic voix guide">
+                {diagOpen ? 'Masquer le diagnostic' : 'Diagnostic'}
+              </button>
+              {diagOpen ? (
+                <div className="tv-diag" role="status">
+                  <div className="tv-diag-title">Diagnostic voix guide TV</div>
+                  <div>Mélange : {diag.ctx}</div>
+                  <div>Piste voix : {diag.vocal}</div>
+                  <div>Lecture voix : {diag.playback}</div>
+                  <div>Gain voix : {diag.gain} ({diag.level})</div>
+                  <div>Écart voix / musique : {diag.voicePos}</div>
+                  <div>Musique : {diag.audio}</div>
+                  <div>{diag.status}</div>
+                </div>
+              ) : null}
+            </div>
           ) : null}
           {state && state.queue.length === 0 && !state.error && state.playing ? (
             <div className="tv-lastcall">Dernière chanson</div>

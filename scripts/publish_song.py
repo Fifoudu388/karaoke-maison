@@ -8,8 +8,10 @@ from __future__ import annotations
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +32,59 @@ def run(cmd, check=True, capture=False):
     if check and p.returncode != 0:
         raise RuntimeError(f"commande échouée ({p.returncode}) : {' '.join(str(c) for c in cmd[:3])}")
     return p
+
+
+def publish_vocals_audio_branch(vocals: Path, song_id: str) -> None:
+    """Copie la piste voix dans la branche « audio » (raw.githubusercontent.com, CORS).
+
+    La TV Samsung/Tizen lit la voix guide via Web Audio, ce qui exige que le MP3
+    soit servi avec l'en-tête CORS : les assets de release n'en ont pas, la branche
+    git « audio » servie par raw en a un. On garde aussi l'asset de release.
+    """
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if not token:
+        print("Avertissement : pas de jeton GitHub, piste voix non copiée dans la branche audio.", file=sys.stderr, flush=True)
+        return
+    remote = f"https://x-access-token:{token}@github.com/{REPO}.git"
+    target = f"{song_id}.vocals.mp3"
+    size = vocals.stat().st_size
+    for attempt in range(6):
+        with tempfile.TemporaryDirectory() as td:
+            clone = subprocess.run(
+                ["git", "clone", "--depth", "1", "--branch", "audio", "--single-branch", remote, td],
+                capture_output=True, text=True,
+            )
+            branch_exists = clone.returncode == 0
+            if not branch_exists:
+                # Branche absente : on la crée (orpheline) avec cette première piste.
+                subprocess.run(["git", "init", "-q"], cwd=td, check=True)
+                subprocess.run(["git", "remote", "add", "origin", remote], cwd=td, check=True)
+                subprocess.run(["git", "checkout", "-q", "--orphan", "audio"], cwd=td, check=True)
+            dest = Path(td) / target
+            if branch_exists and dest.exists() and dest.stat().st_size == size:
+                print(f"Piste voix déjà dans la branche audio : {target}", flush=True)
+                return
+            shutil.copyfile(vocals, dest)
+            subprocess.run(["git", "config", "user.name", "Bibliothèque karaoké"], cwd=td, check=True)
+            subprocess.run(
+                ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+                cwd=td, check=True,
+            )
+            subprocess.run(["git", "add", target], cwd=td, check=True)
+            diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=td)
+            if diff.returncode == 0:
+                print(f"Piste voix déjà dans la branche audio : {target}", flush=True)
+                return
+            subprocess.run(["git", "commit", "-q", "-m", f"Audio : piste voix {song_id}"], cwd=td, check=True)
+            push = subprocess.run(
+                ["git", "push", "-q", "origin", "HEAD:audio"], cwd=td, capture_output=True, text=True,
+            )
+            if push.returncode == 0:
+                print(f"Piste voix envoyée dans la branche audio : {target}", flush=True)
+                return
+            print("Push branche audio refusé, nouvelle tentative :", push.stderr.strip()[-300:], flush=True)
+        time.sleep(3 + attempt * 3)
+    raise SystemExit(f"Échec de l'envoi de la piste voix {target} dans la branche audio")
 
 
 def main():
@@ -75,6 +130,10 @@ def main():
             time.sleep(4 + attempt * 3)
         else:
             raise SystemExit(f"Échec de l'envoi de {asset.name} vers la release")
+
+    # 1 bis. Piste voix dans la branche « audio » (CORS, pour Web Audio sur la TV)
+    if vocals.exists():
+        publish_vocals_audio_branch(vocals, song_id)
 
     # 2. Index + paroles dans le dépôt (avec réessais en cas de course entre jobs)
     (LIB / "lyrics").mkdir(parents=True, exist_ok=True)

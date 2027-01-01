@@ -23,9 +23,18 @@ export function audioUrl(songId: string): string {
   return `${RELEASE_BASE}/${encodeURIComponent(songId)}.mp3`;
 }
 
-/** Piste voix guide (voix isolée par Demucs), même durée et même départ que l'instrumental. */
+const ENV_AUDIO_BASE = (import.meta.env.VITE_AUDIO_BASE as string | undefined)?.replace(/\/$/, '');
+
+/**
+ * Piste voix guide (voix isolée par Demucs), même durée et même départ que l'instrumental.
+ * Servie depuis la branche « audio » du dépôt (raw.githubusercontent.com), qui autorise
+ * le CORS : c'est nécessaire pour que la TV Samsung/Tizen décode et mélange la voix
+ * par Web Audio (elle ne peut pas lire deux éléments <audio> en même temps).
+ */
+export const AUDIO_BASE = ENV_AUDIO_BASE ?? `https://raw.githubusercontent.com/${OWNER}/${REPO}/audio`;
+
 export function vocalsUrl(songId: string): string {
-  return `${RELEASE_BASE}/${encodeURIComponent(songId)}.vocals.mp3`;
+  return `${AUDIO_BASE}/${encodeURIComponent(songId)}.vocals.mp3`;
 }
 
 export function lyricsUrl(songId: string): string {
