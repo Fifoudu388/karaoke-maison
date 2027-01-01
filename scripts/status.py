@@ -61,17 +61,42 @@ def upsert_status(song_id: str, payload: dict) -> bool:
     return False
 
 
+def read_meta() -> dict:
+    try:
+        data = json.loads((OUT / "meta.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def meta_is_complete(meta: dict) -> bool:
+    """Vrai seulement pour le meta final (l'id seul est écrit au début pour les erreurs)."""
+    return bool(meta.get("audioFile") and meta.get("duration") is not None)
+
+
+def resolve_song_id(meta: dict) -> str:
+    sid = os.environ.get("SONG_ID", "").strip()
+    if sid:
+        return sid
+    return str(meta.get("id") or "").strip()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", required=True, choices=["building", "auto", "publishing", "ready", "a_fournir", "error"])
     ap.add_argument("--message", default="")
     a = ap.parse_args()
-    song_id = os.environ.get("SONG_ID", "").strip()
+    meta = read_meta()
+    song_id = resolve_song_id(meta)
     if not song_id:
+        if a.mode == "building":
+            print("Statut building : identifiant pas encore connu (déduit du lien par build_song.py puis écrit dans out/meta.json).")
+        else:
+            print("Statut non publié : identifiant inconnu (SONG_ID vide et out/meta.json sans id).", file=sys.stderr)
         return
     payload: dict = {"id": song_id, "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     if a.mode == "auto":
-        if (OUT / "meta.json").exists():
+        if meta_is_complete(meta):
             payload["status"] = "publishing"
         else:
             payload["status"] = "error"

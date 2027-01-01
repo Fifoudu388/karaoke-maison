@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publie une chanson préparée : MP3 en asset de release + paroles et index dans le dépôt.
 
-Variables : SONG_ID, OUT_DIR (défaut « out »), GITHUB_REPOSITORY.
+Variables : SONG_ID (facultatif : relu dans out/meta.json si vide), OUT_DIR (défaut « out »), GITHUB_REPOSITORY.
 """
 from __future__ import annotations
 
@@ -89,9 +89,15 @@ def publish_audio_branch(files: list[Path], label: str) -> None:
         time.sleep(3 + attempt * 3)
     raise SystemExit(f"Échec de l'envoi des fichiers audio ({', '.join(n for n, _ in targets)}) dans la branche audio")
 
+def resolve_song_id(meta: dict) -> str:
+    return os.environ.get("SONG_ID", "").strip() or str(meta.get("id") or "").strip()
+
+
 def main():
-    song_id = os.environ["SONG_ID"].strip()
     meta = json.loads((OUT / "meta.json").read_text(encoding="utf-8"))
+    song_id = resolve_song_id(meta)
+    if not song_id:
+        raise SystemExit("SONG_ID manquant et out/meta.json sans id")
     lyrics = (OUT / f"{song_id}.json").read_text(encoding="utf-8")
     mp3 = OUT / f"{song_id}.mp3"
     if not mp3.exists():

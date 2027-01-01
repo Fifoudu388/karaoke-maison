@@ -32,7 +32,7 @@ Les autres personnes de la famille font pareil avec leur téléphone (même code
 ### Dans le Dashboard
 - **File d'attente** : ajouter, réordonner (↑ ↓), retirer (✕), **Chanter maintenant** (⚡), **Vider**, Demande en préparation. Onglet **Historique** : les chansons déjà passées, avec un bouton pour les remettre dans la file.
 - **Chercher** : recherche instantanée dans toute la bibliothèque (titre ou artiste), tri par titre / artiste / récent, boutons ⚡ (chanter maintenant), + (ajouter), ♥ (favori), playlist.
-- **Ajouter une chanson** (encadré violet en haut de la recherche) : demande une nouvelle chanson (artiste + titre, ou un lien YouTube Music / YouTube). La voix est retirée automatiquement (elle est gardée à part comme **voix guide** réglable), puis la chanson rejoint la bibliothèque et la file.
+- **Ajouter une chanson** (encadré violet en haut de la recherche) : demande une nouvelle chanson (artiste + titre, ou un lien YouTube Music / YouTube). La voix est retirée automatiquement (elle est gardée à part comme **voix guide** réglable), puis la chanson rejoint la bibliothèque et la file. Dans Actions, il suffit de coller le lien YouTube Music ou YouTube : l'identifiant unique, le titre et l'artiste sont déduits tout seuls.
 - **Favoris**, **Playlists** (créer, renommer, supprimer, ajouter les chansons une par une ou « Tout ajouter » à la file).
 - **Soirée** : QR code et code à partager, lien à copier.
 - **Réglages** : prénom, code de la soirée, **jauge « Voix guide »** (0 à 100 %, avec un bouton d'essai), **décalage des paroles** (−2 s à +2 s par pas de 0,1 s), jeton GitHub (facultatif, voir plus bas), conseils TV.
@@ -108,10 +108,7 @@ Pour que ton téléphone (ou ton PC) soit administrateur :
 Ensuite, quand une chanson est demandée (par toi ou par quelqu'un d'autre via son téléphone), ton appareil administrateur ouvert lance tout seul la préparation sur GitHub Actions. La TV affiche « Préparation en cours » puis lance la chanson dès qu'elle est prête (compte 2 à 6 minutes). En cas d'erreur, la demande passe en erreur avec le message et un bouton **Réessayer**.
 
 ### À la main : depuis GitHub, sans jeton
-Onglet **Actions** du dépôt → **Ajouter une chanson** → **Run workflow** :
-- `id` : identifiant court sans espace ni accent (ex. `indochine-laventurier`) ;
-- `title`, `artist` : titre et artiste ;
-- `query` : `artiste titre` (recherche dans le catalogue YouTube Music) ou un lien YouTube Music / YouTube (prioritaire, sans recherche).
+Onglet **Actions** du dépôt → **Ajouter une chanson** → **Run workflow** : colle simplement le lien **YouTube Music** (ou YouTube) dans `query`, puis lance le workflow. **C'est le seul champ obligatoire** : l'identifiant unique (`artiste-titre`, suffixé `-2`, `-3`… s'il existe déjà dans la bibliothèque ou la release), le titre et l'artiste sont déduits automatiquement du lien. Les champs `id`, `title` et `artist` restent facultatifs si tu veux forcer une valeur.
 
 La chanson apparaît dans l'application dès que la publication est finie (≈ 2 à 6 minutes). L'onglet **Actions** permet aussi de suivre chaque étape et de lire les erreurs.
 

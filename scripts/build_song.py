@@ -16,8 +16,9 @@
   4. Écrit out/<id>.mp3, out/<id>.vocals.mp3 (si voix), out/<id>.json (paroles)
      et out/meta.json.
 
-Variables d'environnement : SONG_ID, TITLE, ARTIST, QUERY, OUT_DIR (défaut « out »),
-SOURCE_MODE (« auto » par défaut, ou « youtube » : conservé pour compatibilité).
+Variables d'environnement : SONG_ID, TITLE, ARTIST (facultatifs : déduits du lien QUERY
+si vides), QUERY, OUT_DIR (défaut « out »), SOURCE_MODE (« auto » par défaut, ou
+« youtube » : conservé pour compatibilité).
 """
 from __future__ import annotations
 
@@ -687,6 +688,153 @@ def _str_list(v) -> str:
     return str(v or "")
 
 
+# ----------------------------------------------------------------------------
+# Métadonnées et identifiant déduits du lien (YouTube Music / YouTube)
+# ----------------------------------------------------------------------------
+REPO = os.environ.get("GITHUB_REPOSITORY") or "Fifoudu388/karaoke-maison"
+_ARTIST_TOPIC_RE = re.compile(r"(?:\s*[-\u2013\u2014]\s*Topic)+\s*$", re.I)
+
+
+def _strip_accents(s: str) -> str:
+    return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+
+
+def slugify(s: str) -> str:
+    """Slug minuscule, sans accent, mots séparés par des tirets."""
+    s = _strip_accents(s or "").lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return re.sub(r"-{2,}", "-", s)
+
+
+def _clean_artist_text(raw) -> str:
+    """Nettoie un artiste (liste, chaîne « Artiste - Topic », espaces en trop)."""
+    if isinstance(raw, (list, tuple)):
+        parts: list[str] = []
+        for x in raw:
+            v = _clean_artist_text(x)
+            if v and v.lower() not in [p.lower() for p in parts]:
+                parts.append(v)
+        return ", ".join(parts)
+    s = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not s:
+        return ""
+    s = _ARTIST_TOPIC_RE.sub("", s).strip(" -\u2013\u2014")
+    return s
+
+
+def _clean_title_text(raw: str) -> str:
+    """Retire les mentions techniques : (Official Video), [Clip officiel], (HD)…
+
+    Les mentions utiles comme « (feat. X) » sont conservées.
+    """
+    s = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not s:
+        return ""
+    filler = re.compile(
+        r"\b(official|officiel|officielle|video|vid\u00e9o|clip|audio|lyric|lyrics|paroles|parole|"
+        r"visualizer|hd|hq|4k|remaster|remastered|remasterise|remasterisee|explicit|clean|single|album|"
+        r"radio|edit|version|music)\b"
+    )
+
+    def drop_decor(m):
+        inner = m.group(0)
+        return " " if filler.search(norm(inner)) else inner
+
+    s = re.sub(r"[\(\[\{][^\)\]\}]*[\)\]\}]", drop_decor, s)
+    s = re.sub(r"\s+", " ", s).strip(" -\u2013\u2014|")
+    s = re.sub(
+        r"\s*[-\u2013\u2014|]\s*(?:official\s*(?:music\s*)?video|official\s*audio|clip\s*officiel|"
+        r"lyric\s*video|paroles|audio(?:\s*only)?|hd|hq|4k)\s*$",
+        "", s, flags=re.I,
+    ).strip()
+    return s
+
+
+def metadata_from_video_info(info: dict, fallback_artist: str = "") -> tuple[str, str]:
+    """Déduit (titre, artiste) lisibles des métadonnées yt-dlp d'une vidéo.
+
+    Gère : titre « Artiste - Titre », artiste sous forme de liste, chaîne
+    « Artiste - Topic », suffixes (Official Video), [Clip officiel], etc.
+    """
+    info = info or {}
+    track_meta = _str_list(info.get("track") or "").strip()
+    raw_title = track_meta or _str_list(info.get("title") or "").strip()
+    artist_raw = info.get("artist") or info.get("artists") or info.get("creator") or info.get("album_artist") or ""
+    artist = _clean_artist_text(artist_raw)
+    channel = _clean_artist_text(info.get("channel") or info.get("uploader") or fallback_artist or "")
+    title = _clean_title_text(raw_title)
+    if title:
+        parts = re.split(r"\s+[-\u2013\u2014]\s+", title, maxsplit=1)
+        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+            left = _clean_artist_text(parts[0])
+            right = _clean_title_text(parts[1])
+            nl, na, nch = norm(left), norm(artist), norm(channel)
+            if right and (not artist or nl == na or nl == nch or (na and na in nl) or (na and nl in na)):
+                title = right
+                if not artist:
+                    artist = left
+    if not artist:
+        artist = channel
+    if not artist:
+        artist = "Artiste inconnu"
+    if not title:
+        title = "Sans titre"
+    return title, artist
+
+
+def derive_song_id(artist: str, title: str, existing_ids=None) -> str:
+    """Fabrique un identifiant unique de la forme artiste-titre (suffixe -2, -3…)."""
+    existing = {str(x).strip() for x in (existing_ids or []) if str(x).strip()}
+    base = slugify(f"{artist}-{title}") or slugify(title) or slugify(artist) or "chanson"
+    base = base.strip("-") or "chanson"
+    if len(base) > 58:
+        base = base[:58].rstrip("-") or "chanson"
+    if len(base) < 3:
+        base = "chanson"
+    candidate = base
+    n = 2
+    while candidate in existing:
+        suffix = f"-{n}"
+        stem = base[: 58 - len(suffix)].rstrip("-") or "chanson"
+        candidate = f"{stem}{suffix}"
+        n += 1
+    return candidate
+
+
+def existing_song_ids() -> set[str]:
+    """Identifiants déjà pris dans library/index.json, les statuts et la release library."""
+    ids: set[str] = set()
+    try:
+        idx = json.loads(Path("library/index.json").read_text(encoding="utf-8"))
+        for song in idx.get("songs") or []:
+            sid = str(song.get("id") or "").strip()
+            if sid:
+                ids.add(sid)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        for f in Path("library/status").glob("*.json"):
+            if f.stem and not f.stem.startswith("_"):
+                ids.add(f.stem)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        data = http_json(
+            f"https://api.github.com/repos/{REPO}/releases/tags/library",
+            timeout=10,
+            headers={"Accept": "application/vnd.github+json"},
+        )
+        for asset in data.get("assets") or []:
+            name = str(asset.get("name") or "")
+            for suffix in (".vocals.mp3", ".mp3"):
+                if name.endswith(suffix):
+                    ids.add(name[: -len(suffix)])
+                    break
+    except Exception as e:  # noqa: BLE001
+        log("Release library non lisible pour l'unicité (ignoré) :", str(e)[:120])
+    return {x for x in ids if x}
+
+
 # Écart maximal toléré entre la durée LRCLIB et la version studio officielle.
 YOUTUBE_STUDIO_MAX_DIFF = 5.0
 _CHANNEL_OFFICIAL_SUFFIXES = (
@@ -903,6 +1051,26 @@ def yt_video_meta(video_id: str, cookies: str | None) -> dict | None:
     data = _yt_dlp_json(args, timeout=90)
     if not data or data.get("_type") not in (None, "video"):
         return None
+    return data
+
+
+def cookies_for_metadata() -> str | None:
+    cookies = os.environ.get("YT_COOKIES_PATH") or ("cookies.txt" if Path("cookies.txt").exists() else None)
+    if cookies and Path(cookies).exists() and Path(cookies).stat().st_size > 50:
+        return cookies
+    return None
+
+
+def fetch_url_metadata(url: str, cookies: str | None) -> dict:
+    """Récupère les métadonnées complètes d'un lien YouTube Music / YouTube (sans télécharger)."""
+    args = ["--no-playlist", "--skip-download", "-J", "--js-runtimes", "node"]
+    if cookies:
+        args += ["--cookies", cookies]
+    args.append(url)
+    data = _yt_dlp_json(args, timeout=90)
+    if not data or data.get("_type") not in (None, "video"):
+        log("Métadonnées du lien indisponibles :", classify_ytdlp_error(_LAST_YTDLP_ERROR)[:220])
+        return {}
     return data
 
 
@@ -1243,12 +1411,27 @@ def probe_duration(path: Path) -> float:
 
 
 def main():
-    song_id = os.environ["SONG_ID"].strip()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,60}", song_id):
+    provided_id = os.environ.get("SONG_ID", "").strip()
+    if provided_id and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,60}", provided_id):
         raise SystemExit("SONG_ID invalide (a-z, 0-9, - et _ uniquement)")
     title = os.environ.get("TITLE", "").strip()
     artist = os.environ.get("ARTIST", "").strip()
     query = os.environ.get("QUERY", "").strip() or " ".join(x for x in (artist, title) if x)
+    if not query:
+        raise SystemExit("QUERY manquant : colle un lien YouTube Music ou YouTube.")
+
+    # Lien fourni : on déduit tout de suite le titre et l'artiste (nettoyés).
+    url_info: dict = {}
+    if is_youtube_url(query):
+        url_info = fetch_url_metadata(query, cookies_for_metadata())
+        if url_info and (not title or not artist):
+            meta_title, meta_artist = metadata_from_video_info(url_info)
+            if not title and meta_title and meta_title != "Sans titre":
+                title = meta_title
+            if not artist and meta_artist and meta_artist != "Artiste inconnu":
+                artist = meta_artist
+            if title or artist:
+                log(f"Métadonnées du lien : {artist or '?'} — {title or '?'}")
 
     LABEL = "\\\\\\\\"
 
@@ -1262,20 +1445,6 @@ def main():
             durations.sort()
             expected = durations[len(durations) // 2]
         log(f"LRCLIB : {len(cands)} résultat(s), durée attendue {expected}")
-    elif query.startswith("http"):
-        # URL fournie sans titre : on récupère les métadonnées via yt-dlp, puis LRCLIB
-        try:
-            p = run(yt_dlp_cmd("--no-playlist", "--skip-download", "--print", "%(title)s" + LABEL + "%(uploader)s", query), timeout=90, check=False)
-            parts = p.stdout.strip().splitlines()[-1].split("\\\\\\\\") if p.stdout.strip() else []
-            if len(parts) == 2 and p.returncode == 0:
-                raw_title, uploader = parts
-                if " - " in raw_title:
-                    artist, title = [x.strip() for x in raw_title.split(" - ", 1)]
-                else:
-                    title, artist = raw_title.strip(), uploader.strip()
-                cands = fetch_lyrics_candidates(title, artist)
-        except Exception as e:  # noqa: BLE001
-            log("Métadonnées indisponibles:", e)
 
     source_label = download_audio(title, artist, query, expected)
     info = {}
@@ -1286,12 +1455,36 @@ def main():
         except Exception:  # noqa: BLE001
             info = {}
     # Titre / artiste demandés conservés ; sinon repris des métadonnées de la vidéo.
+    if info and (not title or not artist or title == "Sans titre" or artist == "Artiste inconnu"):
+        meta_title, meta_artist = metadata_from_video_info(info)
+        changed = False
+        if (not title or title == "Sans titre") and meta_title and meta_title != "Sans titre":
+            title = meta_title
+            changed = True
+        if (not artist or artist == "Artiste inconnu") and meta_artist and meta_artist != "Artiste inconnu":
+            artist = meta_artist
+            changed = True
+        if changed:
+            log(f"Métadonnées de la vidéo : {artist} — {title}")
     if not title:
-        title = (info.get("title") or "Sans titre").strip()
+        title = "Sans titre"
     if not artist:
-        artist = (info.get("artist") or info.get("uploader") or info.get("channel") or "Artiste inconnu").strip()
-        if isinstance(artist, list):
-            artist = ", ".join(artist)
+        artist = "Artiste inconnu"
+
+    # Identifiant : fourni à la main, sinon dérivé du couple artiste-titre.
+    song_id = provided_id
+    if not song_id:
+        song_id = derive_song_id(artist, title, existing_song_ids())
+        log(f"Identifiant dérivé : {song_id} ({artist} — {title})")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,60}", song_id):
+        raise SystemExit(f"Identifiant dérivé invalide : {song_id!r}")
+    # Meta provisoire : permet à status.py --mode auto/error de retrouver l'id dérivé
+    # même si la séparation échoue plus loin (le meta final remplace celui-ci).
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "meta.json").write_text(
+        json.dumps({"id": song_id, "title": title, "artist": artist, "status": "building"}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
     duration = probe_duration(WORK / "source.wav")
     # Chaîne réelle de l'audio (souvent « Artiste - Topic ») : utile pour retrouver
