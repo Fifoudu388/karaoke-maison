@@ -263,6 +263,27 @@ def main():
             row["status"] = f"inchangée (score actuel {before_q.get('score')} ≥ nouveau {new_q.get('score')})"
             if align_err:
                 row["status"] += f" ; alignement : {align_err}"
+            # Même sans remplacer les paroles, complète les métadonnées de qualité/source dans l'index
+            # (les chansons construites avant cette version n'ont pas encore lyricsQuality/lyricsGrade).
+            if cur_data is not None and not args.dry_run:
+                cur_source = cur_data.get("source") or song.get("lyricsSource")
+                cur_align = cur_data.get("alignedBy") or song.get("lyricsAlignedBy")
+                updates = {
+                    "hasLyrics": bool(cur_data.get("hasLyrics", song.get("hasLyrics", True))),
+                    "hasWordSync": cur_word,
+                    "lyricsSource": cur_source,
+                    "lyricsQuality": before_q.get("score"),
+                    "lyricsGrade": before_q.get("grade"),
+                }
+                if cur_align:
+                    updates["lyricsAlignedBy"] = cur_align
+                for k, v in updates.items():
+                    if song.get(k) != v:
+                        song[k] = v
+                        index_changed = True
+                if not cur_data.get("quality"):
+                    cur_data["quality"] = before_q
+                    (lyrics_dir / f"{sid}.json").write_text(json.dumps(cur_data, ensure_ascii=False), encoding="utf-8")
             log("  ", row["status"])
         rows.append(row)
 
