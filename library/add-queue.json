@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T15:14:17Z",
+  "updatedAt": "2027-01-01T15:17:12Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -65,16 +65,20 @@
     {
       "key": "53156994872-1",
       "createdAt": "2027-01-01T15:13:19Z",
-      "updatedAt": "2027-01-01T15:14:17Z",
+      "updatedAt": "2027-01-01T15:17:12Z",
       "batchId": "53156994872",
       "index": 1,
       "link": "https://music.youtube.com/watch?v=ZojIsEly8XY&si=DFxZv0L10dZkc9Y6&drli=1",
-      "status": "building",
+      "status": "ready",
       "message": "",
       "title": "Chaussures Roses",
       "artist": "TeddyBear",
       "id": "teddybear-chaussures-roses",
-      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53156994872"
+      "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53156994872",
+      "duration": 201.3,
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true
     },
     {
       "key": "53156994872-2",
