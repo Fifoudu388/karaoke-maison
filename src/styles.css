@@ -3384,3 +3384,607 @@ input::placeholder {
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   Admin soirée, file protégée, écran entre deux chansons et pause générale
+   ========================================================================== */
+
+.lock-banner {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.pause-banner {
+  border-color: rgba(139, 124, 255, 0.45);
+  background: rgba(139, 124, 255, 0.12);
+}
+
+.admin-chip {
+  border-color: rgba(139, 124, 255, 0.5);
+  color: var(--accent-2);
+}
+
+.queue-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.queue-summary-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.queue-lock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: var(--warn);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.queue-my-turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-2);
+  font-weight: 700;
+  font-family: var(--font-display);
+}
+
+.queue-my-turn.now {
+  color: var(--ok);
+}
+
+.queue-item.mine {
+  border-color: rgba(139, 124, 255, 0.35);
+}
+
+.admin-party-card.is-admin {
+  border-color: rgba(139, 124, 255, 0.45);
+}
+
+.admin-claim-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.admin-claim-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-2);
+  background: var(--surface);
+  outline: none;
+  letter-spacing: 0.06em;
+}
+
+.admin-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.admin-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-card .settings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.admin-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-hero-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  flex: none;
+}
+
+.admin-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.admin-hero-text strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+.admin-hero-text span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.admin-card.admin-hero.paused {
+  border-color: rgba(139, 124, 255, 0.55);
+  background: linear-gradient(135deg, rgba(139, 124, 255, 0.18), var(--panel));
+}
+
+.admin-pause-card.is-paused {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.admin-resume-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.admin-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-now-card {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.admin-now-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.admin-now-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.admin-now-empty {
+  font-size: 13px;
+  color: var(--muted-2);
+}
+
+.admin-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.admin-slider-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-slider-row b {
+  color: var(--accent-2);
+  font-weight: 700;
+}
+
+.admin-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.admin-notice {
+  margin: 0;
+}
+
+.admin-tvmsg-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(139, 124, 255, 0.35);
+  font-size: 13px;
+}
+
+.admin-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.admin-queue-pos {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--surface-2);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--accent-2);
+}
+
+.admin-queue-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-queue-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-queue-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.admin-locked-card {
+  align-items: center;
+  text-align: center;
+}
+
+.admin-locked-icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
+.admin-locked-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+
+.admin-key-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.admin-key-row code {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  letter-spacing: 0.12em;
+  font-size: 13px;
+}
+
+/* ---- TV : file des 3 prochaines chansons -------------------------------- */
+.tv-nextup {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25em;
+  max-width: 42vw;
+  white-space: normal;
+  overflow: visible;
+}
+
+.tv-nextup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28em;
+}
+
+.tv-nextup-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+  overflow: hidden;
+}
+
+.tv-nextup-pos {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 0.4em;
+  background: rgba(139, 124, 255, 0.18);
+  color: var(--accent-2);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(9px, 0.72vw, 13px);
+}
+
+.tv-nextup .tv-nextup-title {
+  font-size: clamp(11px, 0.95vw, 18px);
+  white-space: nowrap;
+}
+
+.tv-nextup .tv-nextup-artist {
+  font-size: clamp(10px, 0.82vw, 15px);
+  white-space: nowrap;
+}
+
+.tv-nextup-more {
+  font-size: clamp(10px, 0.8vw, 14px);
+  color: var(--muted-2);
+  font-weight: 600;
+}
+
+/* ---- TV : écran entre deux chansons (Au tour de … 3-2-1) ---------------- */
+.tv-countdown {
+  position: relative;
+  z-index: 5;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2vh;
+  padding: 5vh 6vw;
+  text-align: center;
+}
+
+.tv-countdown-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(24px, 3.4vw, 64px);
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.tv-countdown-singer {
+  color: var(--accent-2);
+}
+
+.tv-countdown-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(110px, 22vh, 260px);
+  line-height: 0.9;
+  color: #fff;
+  text-shadow: 0 0 0.35em rgba(139, 124, 255, 0.55);
+  animation: tv-cd-pop 0.5s ease-out;
+}
+
+@keyframes tv-cd-pop {
+  0% {
+    transform: scale(1.35);
+    opacity: 0.2;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.tv-countdown-song {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.tv-countdown-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(20px, 2.2vw, 42px);
+}
+
+.tv-countdown-artist {
+  font-size: clamp(15px, 1.4vw, 26px);
+  color: var(--muted);
+}
+
+.tv-countdown-hint {
+  font-size: clamp(12px, 1vw, 18px);
+  color: var(--muted-2);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- TV : pause générale ------------------------------------------------ */
+.tv-adminpause {
+  position: relative;
+  z-index: 5;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 5vh 6vw;
+}
+
+.tv-adminpause-card {
+  max-width: 62vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.8vh;
+  padding: 5vh 5vw;
+  border-radius: 2.2em;
+  background: rgba(19, 17, 34, 0.82);
+  border: 1px solid rgba(139, 124, 255, 0.35);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+  backdrop-filter: blur(18px);
+}
+
+.tv-adminpause-icon {
+  width: 5.2vh;
+  height: 5.2vh;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
+.tv-adminpause-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(28px, 3.8vw, 72px);
+  color: #fff;
+}
+
+.tv-adminpause-msg {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(18px, 2vw, 38px);
+  color: var(--accent-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tv-adminpause-sub {
+  font-size: clamp(13px, 1.15vw, 22px);
+  color: var(--muted);
+}
+
+.tv-adminpause-room {
+  font-size: clamp(11px, 0.9vw, 16px);
+  color: var(--muted-2);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---- TV : messages de l'admin ------------------------------------------- */
+.tv-banner-msg {
+  position: fixed;
+  z-index: 40;
+  top: 2vh;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 84vw;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.7em 1.4em;
+  border-radius: 999px;
+  background: rgba(139, 124, 255, 0.92);
+  color: #0b0a12;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(15px, 1.5vw, 28px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  animation: tv-msg-in 0.35s ease-out;
+}
+
+.tv-fullmsg {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 6vh 6vw;
+  background: rgba(8, 7, 15, 0.78);
+  backdrop-filter: blur(14px);
+  animation: tv-msg-in 0.35s ease-out;
+}
+
+.tv-fullmsg-card {
+  max-width: 78vw;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4vh;
+  text-align: center;
+}
+
+.tv-fullmsg-label {
+  font-size: clamp(11px, 0.95vw, 18px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  font-weight: 700;
+}
+
+.tv-fullmsg-text {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(32px, 5.4vw, 110px);
+  line-height: 1.08;
+  color: #fff;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-shadow: 0 0 0.4em rgba(139, 124, 255, 0.4);
+}
+
+@keyframes tv-msg-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}

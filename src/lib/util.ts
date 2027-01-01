@@ -125,6 +125,73 @@ export function anyUrl(q: string): boolean {
   return /^https?:\/\//i.test(q.trim());
 }
 
+/** Empreinte courte et stable d'une clé admin (la clé elle-même n'est jamais publiée dans l'état de la soirée). */
+export function hashAdminKey(key: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i * 17), 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
+/** Nouvelle clé admin (gardée sur le téléphone qui devient admin). */
+export function makeAdminKey(len = 10): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  const arr = new Uint32Array(len);
+  try {
+    crypto.getRandomValues(arr);
+  } catch {
+    for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 0xffffffff);
+  }
+  for (let i = 0; i < len; i++) out += alphabet[arr[i] % alphabet.length];
+  return out;
+}
+
+const ADMIN_KEYS_KEY = 'km.adminKeys.v1';
+
+function readAdminKeys(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(ADMIN_KEYS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadAdminKey(room: string): string {
+  const r = moduleRoom(room);
+  return r ? readAdminKeys()[r] || '' : '';
+}
+
+export function saveAdminKey(room: string, key: string): void {
+  const r = moduleRoom(room);
+  if (!r || !key) return;
+  try {
+    const all = readAdminKeys();
+    all[r] = key;
+    localStorage.setItem(ADMIN_KEYS_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearAdminKey(room: string): void {
+  const r = moduleRoom(room);
+  if (!r) return;
+  try {
+    const all = readAdminKeys();
+    delete all[r];
+    localStorage.setItem(ADMIN_KEYS_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function timeAgo(ts: number): string {
   const d = Math.max(0, Date.now() - ts);
   const min = Math.floor(d / 60000);

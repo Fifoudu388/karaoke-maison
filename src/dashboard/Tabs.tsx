@@ -54,9 +54,46 @@ export function QueueList({ dash, admin }: { dash: Dash; admin: boolean }) {
   const queue = state?.queue ?? [];
   const pending = state?.pending ?? [];
   const current = state?.current ?? null;
+  const roomAdmin = !!dash.isAdmin;
+  const locked = !!state?.queueLocked;
+  const myName = dash.myName.trim();
+  const queueSec = queue.reduce((n, q) => n + (q.duration || 0), 0);
+  const currentRemaining = current ? Math.max(0, (state?.duration || current.duration || 0) - (state?.position || 0)) : 0;
+  const mine = (q: { singer?: string; addedBy?: string } | null | undefined) =>
+    !!q && !!myName && ((q.singer || '').trim() === myName || (q.addedBy || '').trim() === myName);
+  const myIdx = queue.findIndex((q) => mine(q));
+  const myWaitSec = myIdx >= 0 ? currentRemaining + queue.slice(0, myIdx).reduce((n, q) => n + (q.duration || 0), 0) : -1;
+  const owns = (q: { singer?: string; addedBy?: string }) => !locked && mine(q);
+  const canManage = (q: { singer?: string; addedBy?: string }) => roomAdmin || owns(q);
+  const mins = (sec: number) => Math.max(1, Math.ceil(sec / 60));
+  const iSingNow = mine(current);
 
   return (
     <div className="queue-list">
+      {queue.length > 0 || current ? (
+        <div className="queue-summary">
+          <div className="queue-summary-main">
+            <Icon name="queue" size={16} />
+            <span>
+              File : {queue.length} chanson{queue.length > 1 ? 's' : ''} · ~{mins(queueSec)} min
+            </span>
+            {locked ? (
+              <span className="queue-lock-chip">
+                <Icon name="lock" size={12} /> verrouillée
+              </span>
+            ) : null}
+          </div>
+          {iSingNow ? (
+            <div className="queue-my-turn now">
+              <Icon name="mic" size={15} /> C'est à toi de chanter !
+            </div>
+          ) : myWaitSec >= 0 ? (
+            <div className="queue-my-turn">
+              <Icon name="clock" size={15} /> Ton tour dans ~{mins(myWaitSec)} min
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {pending.length > 0 ? (
         <div className="pending-section">
           <div className="section-label">
@@ -85,60 +122,73 @@ export function QueueList({ dash, admin }: { dash: Dash; admin: boolean }) {
             <div className="section-label">
               À suivre <span className="count">{queue.length}</span>
             </div>
-            <button
-              className="btn-text danger"
-              onClick={() => {
-                if (window.confirm('Vider toute la file d\'attente ?')) dash.send('clear');
-              }}
-            >
-              Vider
-            </button>
+            {roomAdmin ? (
+              <button
+                className="btn-text danger"
+                onClick={() => {
+                  if (window.confirm('Vider toute la file d\'attente ?')) dash.send('clear');
+                }}
+              >
+                Vider
+              </button>
+            ) : null}
           </div>
           <div className="queue-items">
-            {queue.map((q, i) => (
-              <div className="queue-item" key={q.uid}>
-                <div className="queue-pos">{i + 1}</div>
-                <div className="queue-main">
-                  <div className="queue-title">{q.title}</div>
-                  <div className="queue-meta">
-                    <span>{q.artist}</span>
-                    {q.singer ? (
-                      <>
-                        <span className="dot">·</span>
-                        <span className="singer-chip">
-                          <Icon name="mic" size={12} /> {q.singer}
-                        </span>
-                      </>
-                    ) : null}
-                    <span className="dot q-dur">·</span>
-                    <span className="q-dur">{formatTime(q.duration || 0)}</span>
+            {queue.map((q, i) => {
+              const manageable = canManage(q);
+              return (
+                <div className={`queue-item ${mine(q) ? 'mine' : ''}`} key={q.uid}>
+                  <div className="queue-pos">{i + 1}</div>
+                  <div className="queue-main">
+                    <div className="queue-title">{q.title}</div>
+                    <div className="queue-meta">
+                      <span>{q.artist}</span>
+                      {q.singer ? (
+                        <>
+                          <span className="dot">·</span>
+                          <span className="singer-chip">
+                            <Icon name="mic" size={12} /> {q.singer}
+                          </span>
+                        </>
+                      ) : null}
+                      <span className="dot q-dur">·</span>
+                      <span className="q-dur">{formatTime(q.duration || 0)}</span>
+                    </div>
                   </div>
+                  {manageable ? (
+                    <div className="queue-actions">
+                      <button className="icon-btn" title="Monter" disabled={i === 0} onClick={() => dash.send('move', { uid: q.uid, dir: 'up' })} aria-label="Monter">
+                        <Icon name="up" size={18} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        title="Descendre"
+                        disabled={i === queue.length - 1}
+                        onClick={() => dash.send('move', { uid: q.uid, dir: 'down' })}
+                        aria-label="Descendre"
+                      >
+                        <Icon name="down" size={18} />
+                      </button>
+                      <button
+                        className="icon-btn accent"
+                        title="Chanter maintenant (passe en tête de file)"
+                        aria-label="Chanter maintenant"
+                        onClick={() => {
+                          dash.send('remove', { uid: q.uid });
+                          dash.send('playNow', { item: q });
+                          toast(`« ${q.title} » passe maintenant`);
+                        }}
+                      >
+                        <Icon name="zap" size={18} />
+                      </button>
+                      <button className="icon-btn danger" title="Retirer de la file" aria-label="Retirer" onClick={() => dash.send('remove', { uid: q.uid })}>
+                        <Icon name="x" size={18} />
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                <div className="queue-actions">
-                  <button className="icon-btn" title="Monter" disabled={i === 0} onClick={() => dash.send('move', { uid: q.uid, dir: 'up' })} aria-label="Monter">
-                    <Icon name="up" size={18} />
-                  </button>
-                  <button className="icon-btn" title="Descendre" disabled={i === queue.length - 1} onClick={() => dash.send('move', { uid: q.uid, dir: 'down' })} aria-label="Descendre">
-                    <Icon name="down" size={18} />
-                  </button>
-                  <button
-                    className="icon-btn accent"
-                    title="Chanter maintenant (passe en tête de file)"
-                    aria-label="Chanter maintenant"
-                    onClick={() => {
-                      dash.send('remove', { uid: q.uid });
-                      dash.send('playNow', { item: q });
-                      toast(`« ${q.title} » passe maintenant`);
-                    }}
-                  >
-                    <Icon name="zap" size={18} />
-                  </button>
-                  <button className="icon-btn danger" title="Retirer de la file" aria-label="Retirer" onClick={() => dash.send('remove', { uid: q.uid })}>
-                    <Icon name="x" size={18} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
@@ -508,6 +558,9 @@ export function PartyTab({ dash }: { dash: Dash }) {
   const url = joinUrl(dash.settings.room);
   const tv = tvUrl(dash.settings.room);
   const pending = dash.remote?.state.pending ?? [];
+  const stateAdmin = dash.remote?.state.admin ?? null;
+  const [adminCode, setAdminCode] = useState('');
+  const [adminBusy, setAdminBusy] = useState(false);
 
   return (
     <div className="party-tab">
@@ -541,6 +594,70 @@ export function PartyTab({ dash }: { dash: Dash }) {
       </div>
 
       <div className="party-grid">
+        <div className={`info-card admin-party-card ${dash.isAdmin ? 'is-admin' : ''}`}>
+          <div className="info-card-icon">
+            <Icon name="shield" size={22} />
+          </div>
+          <div className="info-card-title">Administration de la soirée</div>
+          {dash.isAdmin ? (
+            <>
+              <div className="info-card-text">
+                Ce téléphone est l'admin de la soirée. Tu peux gérer la file, la musique, les messages TV et la pause générale.
+              </div>
+              <button className="btn btn-primary btn-small" onClick={() => dash.goTo('admin')}>
+                <Icon name="shield" size={16} /> Ouvrir le panneau admin
+              </button>
+            </>
+          ) : stateAdmin ? (
+            <>
+              <div className="info-card-text">
+                <strong>{stateAdmin.name}</strong> gère déjà cette soirée. Pour reprendre la main sur un autre téléphone, entre le code admin (visible dans le panneau admin de cet appareil).
+              </div>
+              <div className="admin-claim-row">
+                <input
+                  value={adminCode}
+                  onChange={(e) => setAdminCode(e.target.value.toUpperCase())}
+                  placeholder="Code admin"
+                  maxLength={16}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+                <button
+                  className="btn btn-ghost btn-small"
+                  disabled={adminBusy || adminCode.trim().length < 4}
+                  onClick={async () => {
+                    setAdminBusy(true);
+                    await dash.claimAdmin(undefined, adminCode);
+                    setAdminBusy(false);
+                    setAdminCode('');
+                  }}
+                >
+                  Reprendre
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="info-card-text">
+                Personne n'est encore admin. Le premier téléphone qui active ce mode devient l'admin de la soirée : c'est lui qui pourra verrouiller la file, mettre la soirée en pause et afficher des messages sur la TV.
+              </div>
+              <button
+                className="btn btn-primary btn-small"
+                disabled={adminBusy || !dash.tvOnline}
+                onClick={async () => {
+                  setAdminBusy(true);
+                  await dash.claimAdmin();
+                  setAdminBusy(false);
+                }}
+              >
+                <Icon name="shield" size={16} /> {adminBusy ? 'Connexion…' : 'Devenir admin de la soirée'}
+              </button>
+              {!dash.tvOnline ? <div className="info-card-note">Allume et connecte d'abord l'écran TV pour activer le mode admin.</div> : null}
+            </>
+          )}
+        </div>
+
         <div className="info-card">
           <div className="info-card-icon">
             <Icon name="tv" size={22} />

@@ -61,11 +61,37 @@ export type PendingItem = {
   error?: string;
 };
 
+export type AdminInfo = {
+  /** Empreinte de la clé admin (la clé elle-même reste sur le téléphone admin). */
+  id: string;
+  name: string;
+  since: number;
+};
+
+export type TvMessage = {
+  id: string;
+  text: string;
+  mode: 'banner' | 'fullscreen';
+  at: number;
+};
+
 export type KaraokeState = {
   v: 1;
   rev: number;
   updatedAt: number;
   tvName: string;
+  /** Administrateur de la soirée (clé gardée sur son téléphone, empreinte publiée). */
+  admin?: AdminInfo | null;
+  /** File verrouillée : seul l'admin peut ajouter ou retirer des chansons. */
+  queueLocked?: boolean;
+  /** Pause générale active : musique et paroles arrêtées jusqu'à ce que l'admin l'arrête. */
+  pausedByAdmin?: boolean;
+  /** Pause générale programmée à la fin de la chanson en cours. */
+  pauseAtEnd?: boolean;
+  /** Message affiché sur l'écran « Momentanément en pause ». */
+  adminPauseMessage?: string;
+  /** Message envoyé par l'admin sur la TV (bandeau ou plein écran). */
+  tvMessage?: TvMessage | null;
   queue: QueueItem[];
   current: QueueItem | null;
   playing: boolean;

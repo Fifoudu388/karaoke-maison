@@ -4,7 +4,11 @@ import { dispatchAddSong, fetchLibrary } from '../lib/github';
 import { RoomLink } from '../lib/mqtt';
 import type { KaraokeState, Library, PendingItem, Playlist, Settings, Song } from '../lib/types';
 import { Icon, toast, Toaster, type IconName } from '../lib/ui';
-import { clamp, deviceLabel, loadFavorites, loadPlaylists, loadSettings, moduleRoom, normalize, navigate, parseHash, saveFavorites, savePlaylists, saveSettings, uid } from '../lib/util';
+import {
+  clamp, clearAdminKey, deviceLabel, hashAdminKey, loadAdminKey, loadFavorites, loadPlaylists, loadSettings, makeAdminKey,
+  moduleRoom, normalize, navigate, parseHash, saveAdminKey, saveFavorites, savePlaylists, saveSettings, uid,
+} from '../lib/util';
+import AdminTab from './AdminTab';
 import JoinScreen from './JoinScreen';
 import { SettingsTab } from './SettingsTab';
 import { AddSongModal, PlaylistChooser } from './SongRow';
@@ -43,6 +47,7 @@ const TAB_META: Record<TabId, { title: string; sub: string; icon: IconName }> = 
   history: { title: 'Historique', sub: 'Les chansons déjà chantées', icon: 'history' },
   party: { title: 'Soirée', sub: 'Faire rejoindre les téléphones', icon: 'party' },
   settings: { title: 'Réglages', sub: 'Profil, jeton GitHub, avancé', icon: 'settings' },
+  admin: { title: 'Administration', sub: 'Piloter la soirée', icon: 'shield' },
 };
 
 const NAV_MAIN: TabId[] = ['queue', 'search', 'favorites', 'playlists'];
@@ -55,6 +60,7 @@ const NAV_LABEL: Record<TabId, string> = {
   history: 'Historique',
   party: 'Soirée',
   settings: 'Réglages',
+  admin: 'Admin',
 };
 
 export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom: string; onRoomConsumed?: () => void }) {
@@ -83,6 +89,21 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
   const linkRef = useRef<RoomLink | null>(null);
   const dispatchingRef = useRef<Set<string>>(new Set());
   const myName = settings.name.trim() || deviceLabel(settings.deviceId);
+
+  // ---- Admin de la soirée (clé gardée sur ce téléphone, par soirée) --------
+  const [adminKeys, setAdminKeys] = useState<Record<string, string>>(() => {
+    const s = loadSettings();
+    const r = moduleRoom(initialRoom) || s.room;
+    return r && loadAdminKey(r) ? { [r]: loadAdminKey(r) } : {};
+  });
+  const adminKey = room ? adminKeys[room] || loadAdminKey(room) : '';
+  const adminKeyRef = useRef(adminKey);
+  adminKeyRef.current = adminKey;
+  const remoteStateRef = useRef<KaraokeState | null>(null);
+  // Alerte « C'est bientôt ton tour » : ne pas alerter au premier état reçu.
+  const alertsReadyRef = useRef(false);
+  const lastCurrentUidRef = useRef<string | null>(null);
+  const lastNextUidRef = useRef<string | null>(null);
 
   // Si un code de soirée arrive par l'URL (QR code) et qu'un prénom est déjà connu, on rejoint directement
   useEffect(() => {
@@ -138,9 +159,58 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, myName, settings.brokers]);
 
+  // Chaque commande part avec la clé admin quand ce téléphone la possède ; la TV
+  // ne l'accepte que si elle correspond à l'admin de la soirée (sinon elle ignore
+  // les actions réservées : retirer/déplacer/vider, verrou, pause générale, message…).
   const send = useCallback((type: string, payload?: unknown) => {
-    linkRef.current?.send(type, payload);
+    let p = payload;
+    const key = adminKeyRef.current;
+    if (key) {
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) p = { ...(payload as Record<string, unknown>), adminKey: key };
+      else if (payload === undefined) p = { adminKey: key };
+    }
+    linkRef.current?.send(type, p);
   }, []);
+
+  const claimAdmin = useCallback(
+    async (name?: string, code?: string): Promise<boolean> => {
+      if (!room) return false;
+      const key = (code || '').trim().toUpperCase() || makeAdminKey();
+      const id = hashAdminKey(key);
+      linkRef.current?.send('adminClaim', { key, name: (name || myName).trim().slice(0, 24) || 'Admin' });
+      const sleep = (ms: number) => new Promise<void>((res) => window.setTimeout(res, ms));
+      for (let i = 0; i < 16; i++) {
+        await sleep(200);
+        const st = remoteStateRef.current;
+        if (!st) continue;
+        if (st.admin?.id === id) {
+          saveAdminKey(room, key);
+          setAdminKeys((prev) => ({ ...prev, [room]: key }));
+          toast(st.admin.name === (name || myName).trim() ? 'Tu es admin de la soirée' : 'Mode admin récupéré', 'ok');
+          return true;
+        }
+        if (st.admin && st.admin.id !== id) {
+          toast('Un autre téléphone est déjà admin de cette soirée.', 'error', 4500);
+          return false;
+        }
+      }
+      toast('Impossible de devenir admin : vérifie que la TV est allumée et connectée.', 'error', 4500);
+      return false;
+    },
+    [myName, room],
+  );
+
+  const releaseAdmin = useCallback(() => {
+    if (!room || !adminKeyRef.current) return;
+    linkRef.current?.send('adminRelease', { adminKey: adminKeyRef.current });
+    clearAdminKey(room);
+    setAdminKeys((prev) => {
+      const next = { ...prev };
+      delete next[room];
+      return next;
+    });
+    toast('Mode admin quitté. La file est de nouveau ouverte à tous.', 'info', 4000);
+  }, [room]);
 
   // ---- Bibliothèque --------------------------------------------------------
   const refreshLibrary = useCallback(async () => {
@@ -167,6 +237,41 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
   }, [refreshLibrary]);
 
   const state = remote?.state ?? null;
+  remoteStateRef.current = state;
+  const isRoomAdmin = !!adminKey && !!state?.admin && state.admin.id === hashAdminKey(adminKey);
+
+  // « C'est bientôt ton tour » : vibration + alerte quand ma chanson passe en suivant puis en cours.
+  useEffect(() => {
+    if (!state) return;
+    const me = myName.trim().toLowerCase();
+    const mine = (q: { singer?: string; addedBy?: string } | null | undefined) =>
+      !!q && !!me && ((q.singer || '').trim().toLowerCase() === me || (q.addedBy || '').trim().toLowerCase() === me);
+    const cur = state.current;
+    const next = state.queue[0] ?? null;
+    const vibrate = (pattern: number[]) => {
+      try {
+        if (typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+      } catch {
+        /* vibration non supportée */
+      }
+    };
+    if (!alertsReadyRef.current) {
+      alertsReadyRef.current = true;
+      lastCurrentUidRef.current = cur?.uid ?? null;
+      lastNextUidRef.current = next?.uid ?? null;
+      return;
+    }
+    if (cur && cur.uid !== lastCurrentUidRef.current && mine(cur)) {
+      toast(`C'est ton tour de chanter : « ${cur.title} » !`, 'ok', 6000);
+      vibrate([300, 120, 300, 120, 500]);
+    }
+    if (next && next.uid !== lastNextUidRef.current && (!cur || cur.uid !== next.uid) && mine(next)) {
+      toast(`C'est bientôt ton tour : « ${next.title} »`, 'info', 5000);
+      vibrate([200, 100, 200]);
+    }
+    lastCurrentUidRef.current = cur?.uid ?? null;
+    lastNextUidRef.current = next?.uid ?? null;
+  }, [state, myName]);
 
   // Recharge la bibliothèque si une chanson de la file / des demandes manque
   useEffect(() => {
@@ -221,6 +326,10 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
 
   const addToQueue = useCallback(
     (song: Song, opts?: { playNow?: boolean }) => {
+      if (state?.queueLocked && !isRoomAdmin) {
+        toast('File verrouillée par l’admin : impossible d’ajouter pour le moment.', 'error', 4000);
+        return;
+      }
       const item = toQueueItem(song);
       if (!tvOnline) toast('TV hors ligne : allume l’écran TV pour que la chanson parte.', 'error');
       if (opts?.playNow) {
@@ -231,16 +340,20 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
         toast(`« ${song.title} » ajouté à la file`, 'ok');
       }
     },
-    [send, toQueueItem, tvOnline],
+    [send, toQueueItem, tvOnline, state?.queueLocked, isRoomAdmin],
   );
 
   const playNow = useCallback(
     (song: Song) => {
+      if (state?.queueLocked && !isRoomAdmin) {
+        toast('File verrouillée par l’admin : impossible de lancer une chanson.', 'error', 4000);
+        return;
+      }
       if (!tvOnline) toast('TV hors ligne : allume l’écran TV pour lancer la chanson.', 'error');
       send('playNow', { item: toQueueItem(song) });
       toast(`« ${song.title} » arrive tout de suite`, 'ok');
     },
-    [send, toQueueItem, tvOnline],
+    [send, toQueueItem, tvOnline, state?.queueLocked, isRoomAdmin],
   );
 
   const isFavorite = useCallback((id: string) => favorites.includes(id), [favorites]);
@@ -311,13 +424,17 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
         toast('Cette playlist est vide.', 'error');
         return;
       }
+      if (state?.queueLocked && !isRoomAdmin) {
+        toast('File verrouillée par l’admin : impossible d’ajouter pour le moment.', 'error', 4000);
+        return;
+      }
       if (!tvOnline) toast('TV hors ligne : allume l’écran TV pour que ça parte.', 'error');
       send('add', { items: songs.map((s) => toQueueItem(s)) });
       toast(`${songs.length} chanson${songs.length > 1 ? 's' : ''} ajoutée${songs.length > 1 ? 's' : ''} à la file`, 'ok');
       setTab('queue');
       setQueueView('queue');
     },
-    [library, send, toQueueItem, tvOnline],
+    [library, send, toQueueItem, tvOnline, state?.queueLocked, isRoomAdmin],
   );
 
   const retryPending = useCallback(
@@ -338,6 +455,10 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
 
   const requestNewSong = useCallback(
     async (req: NewSongRequest) => {
+      if (state?.queueLocked && !isRoomAdmin) {
+        toast('File verrouillée par l’admin : impossible d’ajouter une chanson.', 'error', 4000);
+        return;
+      }
       const link = req.query || req.title;
       const isLink = /^https?:\/\//i.test(link);
       const title = isLink ? '' : req.title.trim();
@@ -384,7 +505,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
         toast('Demande envoyée. Un appareil administrateur doit être ouvert pour lancer la préparation.', 'info', 4500);
       }
     },
-    [addToQueue, library, myName, send, settings.token, settings.autoPrepare, state, tvOnline],
+    [addToQueue, library, myName, send, settings.token, settings.autoPrepare, state, tvOnline, isRoomAdmin],
   );
 
   const openAddSong = useCallback((prefill?: { artist?: string; title?: string; link?: string }) => {
@@ -433,6 +554,10 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
       connected,
       favorites,
       playlists,
+      isAdmin: isRoomAdmin,
+      adminKey,
+      claimAdmin,
+      releaseAdmin,
       send,
       isFavorite,
       toggleFavorite,
@@ -459,7 +584,8 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
       setOpenPlaylistId,
     }),
     [
-      settings, myName, library, libraryLoading, libraryError, refreshLibrary, remote, tvOnline, connected, favorites, playlists, send,
+      settings, myName, library, libraryLoading, libraryError, refreshLibrary, remote, tvOnline, connected, favorites, playlists,
+      isRoomAdmin, adminKey, claimAdmin, releaseAdmin, send,
       isFavorite, toggleFavorite, addToQueue, playNow, requestNewSong, retryPending, dismissPending, createPlaylist, deletePlaylist,
       renamePlaylist, togglePlaylistSong, queuePlaylist, openAddSong, updateSettings, leaveRoom, openPlaylistId,
     ],
@@ -474,7 +600,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
     );
   }
 
-  const isAdmin = !!settings.token.trim();
+  const isTokenAdmin = !!settings.token.trim();
   const current = state?.current ?? null;
   const queueLen = state?.queue.length ?? 0;
   const pendingLen = state?.pending.length ?? 0;
@@ -507,6 +633,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
           {NAV_MAIN.map((id) => navBtn(id))}
           {navBtn('history')}
           <div className="side-divider" />
+          {isRoomAdmin ? navBtn('admin') : null}
           {navBtn('party')}
           {navBtn('settings')}
         </nav>
@@ -528,6 +655,12 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
             <span className="topbar-name">Karaoké Maison</span>
           </div>
           <div className="topbar-right">
+            {isRoomAdmin ? (
+              <button className="tv-chip admin-chip" onClick={() => dash.goTo('admin')} title="Panneau d'administration de la soirée">
+                <Icon name="shield" size={16} />
+                <span>Admin</span>
+              </button>
+            ) : null}
             <button className={`tv-chip ${tvOnline ? 'on' : 'off'}`} onClick={() => dash.goTo('party')} title="Voir l'état de la soirée">
               <Icon name="tv" size={16} />
               <span>{tvOnline ? 'TV connectée' : 'TV hors ligne'}</span>
@@ -549,6 +682,24 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
             </button>
           </div>
         ) : null}
+
+        {state?.queueLocked && !isRoomAdmin ? (
+          <div className="offline-banner lock-banner">
+            <Icon name="lock" size={18} />
+            <div>
+              <strong>File verrouillée par l’admin.</strong> Tu peux encore regarder la file et la soirée, mais pas ajouter, retirer ou déplacer une chanson.
+            </div>
+          </div>
+        ) : null}
+        {state?.pausedByAdmin && (
+          <div className="offline-banner pause-banner">
+            <Icon name="pause" size={18} />
+            <div>
+              <strong>Soirée en pause par l’admin.</strong> La musique reprendra dès qu’il l’aura décidé.
+              {state.adminPauseMessage ? <> « {state.adminPauseMessage} »</> : null}
+            </div>
+          </div>
+        )}
 
         <main className={`content content-${tab}`}>
           <div className="page-head">
@@ -582,7 +733,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
                   <Icon name="plus" size={16} /> Ajouter
                 </button>
               </div>
-              {tab === 'queue' && queueView === 'queue' ? <QueueList dash={dash} admin={isAdmin} /> : null}
+              {tab === 'queue' && queueView === 'queue' ? <QueueList dash={dash} admin={isTokenAdmin || isRoomAdmin} /> : null}
               {tab === 'history' || (tab === 'queue' && queueView === 'history') ? <HistoryList dash={dash} /> : null}
             </>
           ) : null}
@@ -592,6 +743,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
           {tab === 'playlists' ? <PlaylistsTab dash={dash} /> : null}
           {tab === 'party' ? <PartyTab dash={dash} /> : null}
           {tab === 'settings' ? <SettingsTab dash={dash} /> : null}
+          {tab === 'admin' ? <AdminTab dash={dash} /> : null}
         </main>
       </div>
 
@@ -605,7 +757,7 @@ export default function Dashboard({ initialRoom, onRoomConsumed }: { initialRoom
         open={addModal.open}
         prefill={addModal.prefill}
         myName={myName}
-        isAdmin={isAdmin}
+        isAdmin={isTokenAdmin}
         library={library.songs}
         onClose={() => setAddModal({ open: false })}
         onSubmit={requestNewSong}

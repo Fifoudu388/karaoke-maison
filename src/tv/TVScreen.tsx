@@ -4,7 +4,7 @@ import { fetchBuildStatus, fetchLibrary } from '../lib/github';
 import { loadLyrics } from '../lib/lyrics';
 import { RoomLink, type ConnStatus } from '../lib/mqtt';
 import type { Command, HistoryItem, KaraokeState, Library, PendingItem, PreparedLyrics, QueueItem, Song } from '../lib/types';
-import { clamp, formatTime, makeRoomCode, moduleRoom, uid } from '../lib/util';
+import { clamp, formatTime, hashAdminKey, makeRoomCode, moduleRoom, uid } from '../lib/util';
 import { Icon, QrCode } from '../lib/ui';
 import { LyricsView } from './LyricsView';
 
@@ -22,10 +22,21 @@ const EMPTY_STATE: KaraokeState = {
   volume: 1,
   guide: 0,
   lyricsOffset: 0,
+  admin: null,
+  queueLocked: false,
+  pausedByAdmin: false,
+  pauseAtEnd: false,
+  adminPauseMessage: '',
+  tvMessage: null,
   history: [],
   pending: [],
   error: null,
 };
+
+/** Délai de l'écran « Au tour de … » (décompte 3-2-1) entre deux chansons. */
+const COUNTDOWN_MS = 3000;
+/** Commandes de lecture bloquées pendant la pause générale (l'admin doit d'abord l'arrêter). */
+const PAUSE_BLOCKED_CMDS = new Set(['play', 'pause', 'toggle', 'next', 'playNow', 'playSong']);
 
 /** Niveau de la voix guide : 0 (instrumental seul) à 1. Tolère une valeur absente ou invalide. */
 function normGuide(v: unknown): number {
@@ -211,6 +222,13 @@ function loadTvState(): KaraokeState {
           guide: normGuide((s as Partial<KaraokeState>).guide),
           lyricsOffset: normOffset((s as Partial<KaraokeState>).lyricsOffset),
           guideOffset: normGuideOffset((s as Partial<KaraokeState>).guideOffset),
+          // L'admin et la pause générale survivent à un rafraîchissement / relancement de la TV.
+          admin: s.admin && typeof s.admin.id === 'string' && s.admin.id ? { id: s.admin.id, name: String(s.admin.name || 'Admin'), since: Number(s.admin.since) || Date.now() } : null,
+          queueLocked: !!s.queueLocked,
+          pausedByAdmin: !!s.pausedByAdmin,
+          pauseAtEnd: !!s.pauseAtEnd,
+          adminPauseMessage: typeof s.adminPauseMessage === 'string' ? s.adminPauseMessage.slice(0, 240) : '',
+          tvMessage: s.tvMessage && s.tvMessage.text ? { id: String(s.tvMessage.id || 'm'), text: String(s.tvMessage.text).slice(0, 240), mode: s.tvMessage.mode === 'fullscreen' ? 'fullscreen' : 'banner', at: Number(s.tvMessage.at) || Date.now() } : null,
           // Au chargement de la page TV, on retente la voix guide (utile après une mise à jour).
           guideAvailable: true,
           guideError: null,
@@ -266,6 +284,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const [state, setState] = useState<KaraokeState | null>(null);
   const [started, setStarted] = useState(false);
   const [time, setTime] = useState(0);
+  // Écran entre deux chansons : « Au tour de <prénom> » + décompte 3-2-1.
+  const [countdown, setCountdown] = useState<{ item: QueueItem; endsAt: number } | null>(null);
+  const countdownRef = useRef<{ item: QueueItem; endsAt: number } | null>(null);
+  const [cdNow, setCdNow] = useState(() => Date.now());
   const [lyrics, setLyrics] = useState<PreparedLyrics>(EMPTY_LYRICS);
   const [conn, setConn] = useState<ConnStatus>({ connected: 0, total: 0, brokers: [] });
   const [now, setNow] = useState(() => new Date());
@@ -1387,22 +1409,56 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     [commit, stopAudio],
   );
 
+  const clearCountdown = useCallback(() => {
+    countdownRef.current = null;
+    setCountdown(null);
+  }, []);
+
+  const beginCountdown = useCallback((item: QueueItem) => {
+    const cd = { item, endsAt: Date.now() + COUNTDOWN_MS };
+    countdownRef.current = cd;
+    setCountdown(cd);
+    setCdNow(Date.now());
+  }, []);
+
   const playNext = useCallback(
     (completed: boolean) => {
       const s = stateRef.current;
       if (!s) return;
+      if (s.pausedByAdmin) return;
       const cur = s.current;
       if (s.queue.length) {
-        const [nxt, ...rest] = s.queue;
-        stateRef.current = { ...s, queue: rest };
-        startItem(nxt, { historyFrom: cur, completed });
+        const nxt = s.queue[0];
+        // La chanson suivante reste en tête de file pendant l'écran « Au tour de … ».
+        finishToIdle(cur, completed);
+        if (startedRef.current) beginCountdown(nxt);
       } else if (cur) {
         finishToIdle(cur, completed);
       }
     },
-    [finishToIdle, startItem],
+    [beginCountdown, finishToIdle],
   );
   playNextRef.current = playNext;
+
+  // Décompte 3-2-1 entre deux chansons : lance la suivante quand le temps est écoulé
+  // (ou l'abandonne si la file a changé ou si l'admin a mis la soirée en pause).
+  useEffect(() => {
+    if (!countdown) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setCdNow(now);
+      if (now < countdown.endsAt) return;
+      const s = stateRef.current;
+      countdownRef.current = null;
+      setCountdown(null);
+      if (!s || s.pausedByAdmin) return;
+      const nxt = s.queue[0];
+      if (!nxt || nxt.uid !== countdown.item.uid) return;
+      stateRef.current = { ...s, queue: s.queue.slice(1) };
+      startItem(nxt);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [countdown, startItem]);
 
   const startNow = useCallback(
     (item: QueueItem) => {
@@ -1444,7 +1500,13 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
             ...s.history,
           ].slice(0, 80)
         : s.history;
-      if (!s.current || p.playNow) {
+      if (s.pausedByAdmin || countdownRef.current) {
+        // Pendant la pause générale ou l'écran « Au tour de … », on ajoute sans lancer.
+        commit((d) => {
+          d.pending = pending;
+          d.queue = [...d.queue, item];
+        });
+      } else if (!s.current || p.playNow) {
         stateRef.current = { ...s, pending, history };
         startItem(item);
       } else {
@@ -1728,22 +1790,138 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     const s = stateRef.current;
     if (!s) return;
     const p = c.payload || {};
+    const admin = !!s.admin && typeof p.adminKey === 'string' && p.adminKey.length > 0 && hashAdminKey(p.adminKey) === s.admin.id;
+    const ownsQueueItem = (item: QueueItem | undefined): boolean => !!item && (item.addedBy === c.from || item.singer === c.from);
+    // Pause générale : tout est bloqué jusqu'à ce que l'admin l'arrête (même les commandes admin).
+    if (s.pausedByAdmin && PAUSE_BLOCKED_CMDS.has(c.type)) return;
     switch (c.type) {
+      case 'adminClaim': {
+        const key = typeof p.key === 'string' ? p.key.trim() : '';
+        if (key.length < 4) return;
+        const id = hashAdminKey(key);
+        if (s.admin) return; // déjà un admin : seul lui peut agir (ou se retirer)
+        commit((d) => {
+          d.admin = { id, name: String(p.name || 'Admin').trim().slice(0, 24) || 'Admin', since: Date.now() };
+        });
+        return;
+      }
+      case 'adminRelease': {
+        if (!admin) return;
+        const wasPaused = !!s.pausedByAdmin;
+        clearCountdown();
+        if (wasPaused && s.current) {
+          desiredPlayingRef.current = true;
+          resumeMusic();
+        }
+        commit((d) => {
+          d.admin = null;
+          d.queueLocked = false;
+          d.pausedByAdmin = false;
+          d.pauseAtEnd = false;
+          d.adminPauseMessage = '';
+          d.tvMessage = null;
+        });
+        if (wasPaused && !s.current && s.queue.length && startedRef.current) playNext(false);
+        return;
+      }
+      case 'adminPause': {
+        if (!admin) return;
+        const msg = typeof p.message === 'string' ? p.message.trim().slice(0, 200) : '';
+        if (p.active === true) {
+          // Pause immédiate (ou simple mise à jour du message si déjà en pause).
+          clearCountdown();
+          if (!s.pausedByAdmin) pauseMusic();
+          commit((d) => {
+            d.pausedByAdmin = true;
+            d.pauseAtEnd = false;
+            d.playing = false;
+            d.adminPauseMessage = msg || d.adminPauseMessage || 'Momentanément en pause';
+          });
+          return;
+        }
+        if (p.atEnd === true) {
+          if (s.pausedByAdmin) return;
+          if (s.current) {
+            commit((d) => {
+              d.pauseAtEnd = true;
+              d.adminPauseMessage = msg || d.adminPauseMessage || 'Momentanément en pause';
+            });
+          } else {
+            clearCountdown();
+            commit((d) => {
+              d.pausedByAdmin = true;
+              d.pauseAtEnd = false;
+              d.playing = false;
+              d.adminPauseMessage = msg || d.adminPauseMessage || 'Momentanément en pause';
+            });
+          }
+          return;
+        }
+        if (p.cancelAtEnd === true) {
+          commit((d) => {
+            d.pauseAtEnd = false;
+          });
+          return;
+        }
+        if (p.active === false) {
+          const hadCurrent = !!s.current;
+          if (hadCurrent) desiredPlayingRef.current = true;
+          commit((d) => {
+            d.pausedByAdmin = false;
+            d.pauseAtEnd = false;
+            d.adminPauseMessage = '';
+          });
+          if (hadCurrent) {
+            resumeMusic();
+          } else if (s.queue.length && startedRef.current) {
+            playNext(false);
+          }
+          return;
+        }
+        return;
+      }
+      case 'adminLock': {
+        if (!admin) return;
+        commit((d) => {
+          d.queueLocked = !!p.locked;
+        });
+        return;
+      }
+      case 'tvMessage': {
+        if (!admin) return;
+        if (p.clear || !String(p.text || '').trim()) {
+          commit((d) => {
+            d.tvMessage = null;
+          });
+          return;
+        }
+        commit((d) => {
+          d.tvMessage = {
+            id: uid('m'),
+            text: String(p.text).trim().slice(0, 240),
+            mode: p.mode === 'fullscreen' ? 'fullscreen' : 'banner',
+            at: Date.now(),
+          };
+        });
+        return;
+      }
+      case 'adminClearHistory': {
+        if (!admin) return;
+        commit((d) => {
+          d.history = [];
+        });
+        return;
+      }
       case 'add': {
+        if (s.queueLocked && !admin) return;
         const items: QueueItem[] = Array.isArray(p.items) ? p.items : [];
         const known = new Set(s.queue.map((q) => q.uid));
         const fresh = items.filter((it) => it && it.uid && !known.has(it.uid) && (!s.current || s.current.uid !== it.uid));
         if (!fresh.length) return;
-        if (!s.current) {
-          if (startedRef.current) {
-            const [first, ...rest] = fresh;
-            stateRef.current = { ...s, queue: [...s.queue, ...rest] };
-            startItem(first);
-          } else {
-            commit((d) => {
-              d.queue = [...d.queue, ...fresh];
-            });
-          }
+        if (!s.current && startedRef.current && !s.pausedByAdmin && !countdownRef.current) {
+          const [first, ...rest] = fresh;
+          stateRef.current = { ...s, queue: [...s.queue, ...rest] };
+          startItem(first);
         } else {
           commit((d) => {
             d.queue = [...d.queue, ...fresh];
@@ -1752,8 +1930,10 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       }
       case 'playNow': {
+        if (s.queueLocked && !admin) return;
         const item = p.item as QueueItem | undefined;
         if (!item) return;
+        clearCountdown();
         if (!startedRef.current) {
           commit((d) => {
             d.queue = [item, ...d.queue.filter((q) => q.uid !== item.uid)];
@@ -1764,6 +1944,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       }
       case 'playSong': {
+        if (s.queueLocked && !admin) return;
         const item: QueueItem = {
           uid: uid('q'),
           songId: p.songId,
@@ -1777,6 +1958,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           hasWordSync: p.hasWordSync,
           hasVocals: p.hasVocals,
         };
+        clearCountdown();
         if (!startedRef.current) {
           commit((d) => {
             d.queue = [item, ...d.queue];
@@ -1786,16 +1968,30 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         startNow(item);
         return;
       }
-      case 'remove':
+      case 'remove': {
+        const item = s.queue.find((q) => q.uid === p.uid);
+        if (!item) return;
+        // Retirer la chanson d'un autre : réservé à l'admin (et impossible à tous si la file est verrouillée).
+        if (!admin) {
+          if (s.queueLocked) return;
+          if (!ownsQueueItem(item)) return;
+        }
+        if (countdownRef.current) clearCountdown();
         commit((d) => {
           d.queue = d.queue.filter((q) => q.uid !== p.uid);
         });
         return;
+      }
       case 'move': {
         const idx = s.queue.findIndex((q) => q.uid === p.uid);
         if (idx < 0) return;
-        const to = p.dir === 'top' ? 0 : idx + (p.dir === 'up' ? -1 : 1);
+        if (!admin) {
+          if (s.queueLocked) return;
+          if (!ownsQueueItem(s.queue[idx])) return;
+        }
+        const to = p.dir === 'top' ? 0 : p.dir === 'bottom' ? s.queue.length - 1 : idx + (p.dir === 'up' ? -1 : 1);
         if (to < 0 || to >= s.queue.length || to === idx) return;
+        if (countdownRef.current) clearCountdown();
         commit((d) => {
           const q = [...d.queue];
           const [it] = q.splice(idx, 1);
@@ -1804,16 +2000,32 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         });
         return;
       }
-      case 'clear':
+      case 'clear': {
+        if (!admin) return;
+        clearCountdown();
         commit((d) => {
           d.queue = [];
         });
         return;
-      case 'next':
+      }
+      case 'next': {
+        const cd = countdownRef.current;
+        if (cd) {
+          // Pendant l'écran « Au tour de … », « suivant » lance tout de suite la chanson annoncée.
+          clearCountdown();
+          const nxt = s.queue[0];
+          if (nxt && nxt.uid === cd.item.uid) {
+            stateRef.current = { ...s, queue: s.queue.slice(1) };
+            startItem(nxt);
+          }
+          return;
+        }
         if (s.current) playNext(false);
         else if (s.queue.length && startedRef.current) playNext(false);
         return;
+      }
       case 'play':
+        if (countdownRef.current) return;
         if (!s.current) {
           if (s.queue.length && startedRef.current) playNext(false);
           return;
@@ -1831,6 +2043,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         });
         return;
       case 'toggle':
+        if (countdownRef.current) return;
         if (s.current) {
           if (!desiredPlayingRef.current) {
             resumeMusic();
@@ -1893,6 +2106,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         return;
       }
       case 'request': {
+        if (s.queueLocked && !admin) return;
         const raw = p.item as PendingItem | undefined;
         if (!raw || !raw.id || !raw.songId) return;
         if (s.pending.some((x) => x.songId === raw.songId || x.id === raw.id)) return;
@@ -1966,15 +2180,48 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
     startedRef.current = true;
     setStarted(true);
     const s = stateRef.current;
-    if (s && !s.current && s.queue.length) {
+    if (!s || s.pausedByAdmin) return;
+    if (!s.current && s.queue.length && !countdownRef.current) {
       const [first, ...rest] = s.queue;
       stateRef.current = { ...s, queue: rest };
       startItem(first);
+    } else if (s.current && !s.playing) {
+      desiredPlayingRef.current = true;
+      resumeMusic();
+      commit((d) => {
+        d.playing = true;
+        d.error = null;
+      });
     }
   };
 
   const handleEnded = () => {
     desiredPlayingRef.current = false;
+    const s = stateRef.current;
+    const cur = s?.current;
+    // Pause générale programmée pour la fin de la chanson en cours.
+    if (s && cur && (s.pauseAtEnd || s.pausedByAdmin)) {
+      currentUidRef.current = null;
+      clearCountdown();
+      stopAudio(true);
+      setLyrics(EMPTY_LYRICS);
+      setTime(0);
+      commit((d) => {
+        d.history = [
+          { uid: cur.uid, songId: cur.songId, title: cur.title, artist: cur.artist, singer: cur.singer, playedAt: Date.now(), completed: true },
+          ...d.history,
+        ].slice(0, 80);
+        d.current = null;
+        d.position = 0;
+        d.duration = 0;
+        d.playing = false;
+        d.error = null;
+        d.pausedByAdmin = true;
+        d.pauseAtEnd = false;
+        if (!d.adminPauseMessage) d.adminPauseMessage = 'Momentanément en pause';
+      });
+      return;
+    }
     playNext(true);
   };
   onEndedRef.current = handleEnded;
@@ -1984,8 +2231,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
   const hue = useMemo(() => hashHue(current?.songId || room), [current?.songId, room]);
   const progress = current && (state?.duration || current.duration) > 0 ? clamp(time / (state!.duration || current.duration), 0, 1) : 0;
 
+  const countdownLeft = countdown ? clamp(Math.ceil((countdown.endsAt - cdNow) / 1000), 1, 3) : 0;
+
   return (
-    <div className={`tv ${current ? 'tv-playing' : ''}`} style={{ ['--hue' as string]: hue }} onClick={!started ? handleStart : undefined}>
+    <div
+      className={`tv ${current ? 'tv-playing' : ''} ${state?.pausedByAdmin ? 'tv-admin-paused' : ''}`}
+      style={{ ['--hue' as string]: hue }}
+      onClick={!started && !state?.pausedByAdmin ? handleStart : undefined}
+    >
       {/* Jauge voix 0 % : lecteur média rapide. Jauge > 0 % : instrumental + voix dans le même moteur Web Audio. */}
 
       <div className="tv-bg" aria-hidden="true">
@@ -1995,8 +2248,12 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         <div className="tv-grain" />
       </div>
 
-      {!started ? (
+      {state?.pausedByAdmin ? (
+        <AdminPauseScreen message={state.adminPauseMessage || 'Momentanément en pause'} adminName={state.admin?.name || ''} room={room} />
+      ) : !started ? (
         <StartGate room={room} conn={conn} onStart={handleStart} />
+      ) : countdown && !current ? (
+        <CountdownScreen item={countdown.item} left={countdownLeft} room={room} />
       ) : !current ? (
         <IdleScreen room={room} state={state} conn={conn} now={now} />
       ) : (
@@ -2029,9 +2286,22 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
             <div className="tv-nextup">
               {state && state.queue.length > 0 ? (
                 <>
-                  <span className="tv-nextup-label">Ensuite</span>
-                  <span className="tv-nextup-title">{state.queue[0].title}</span>
-                  <span className="tv-nextup-artist">{state.queue[0].artist}</span>
+                  <span className="tv-nextup-label">
+                    Ensuite{state.queue.length > 1 ? ` · ${state.queue.length} chansons` : ''}
+                  </span>
+                  <div className="tv-nextup-list">
+                    {state.queue.slice(0, 3).map((q, i) => (
+                      <div className="tv-nextup-item" key={q.uid}>
+                        <span className="tv-nextup-pos">{i + 1}</span>
+                        <span className="tv-nextup-title">{q.title}</span>
+                        <span className="tv-nextup-artist">
+                          {q.artist}
+                          {q.singer ? ` · ${q.singer}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {state.queue.length > 3 ? <span className="tv-nextup-more">+ {state.queue.length - 3} autres</span> : null}
                 </>
               ) : (
                 <span className="tv-nextup-empty">Tape sur ton téléphone pour ajouter la suite…</span>
@@ -2085,6 +2355,64 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           ) : null}
         </div>
       )}
+      {state?.tvMessage ? (
+        state.tvMessage.mode === 'fullscreen' ? (
+          <div className="tv-fullmsg" role="status">
+            <div className="tv-fullmsg-card">
+              <div className="tv-fullmsg-label">Message de l'admin</div>
+              <div className="tv-fullmsg-text">{state.tvMessage.text}</div>
+            </div>
+          </div>
+        ) : (
+          <div className="tv-banner-msg" role="status">
+            <Icon name="message" size={22} />
+            <span>{state.tvMessage.text}</span>
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+function CountdownScreen({ item, left, room }: { item: QueueItem; left: number; room: string }) {
+  const singer = (item.singer || '').trim();
+  return (
+    <div className="tv-countdown">
+      <div className="tv-countdown-label">
+        {singer ? (
+          <>
+            Au tour de <span className="tv-countdown-singer">{singer}</span>
+          </>
+        ) : (
+          'Chanson suivante'
+        )}
+      </div>
+      <div className="tv-countdown-num" key={left}>
+        {left}
+      </div>
+      <div className="tv-countdown-song">
+        <span className="tv-countdown-title">{item.title}</span>
+        <span className="tv-countdown-artist">{item.artist}</span>
+      </div>
+      <div className="tv-countdown-hint">Prépare-toi… Soirée {room}</div>
+    </div>
+  );
+}
+
+function AdminPauseScreen({ message, adminName, room }: { message: string; adminName: string; room: string }) {
+  return (
+    <div className="tv-adminpause">
+      <div className="tv-adminpause-card">
+        <div className="tv-adminpause-icon">
+          <Icon name="pause" size={44} />
+        </div>
+        <div className="tv-adminpause-title">Momentanément en pause</div>
+        <div className="tv-adminpause-msg">{message}</div>
+        <div className="tv-adminpause-sub">
+          La soirée reprendra dès que l'admin l'aura décidé{adminName ? ` (admin : ${adminName})` : ''}.
+        </div>
+        <div className="tv-adminpause-room">Soirée {room}</div>
+      </div>
     </div>
   );
 }

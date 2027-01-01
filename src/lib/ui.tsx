@@ -5,7 +5,8 @@ type IconName =
   | 'play' | 'pause' | 'next' | 'prev' | 'plus' | 'heart' | 'heartFill' | 'trash' | 'up' | 'down'
   | 'search' | 'queue' | 'playlist' | 'party' | 'settings' | 'history' | 'volume' | 'volumeOff' | 'x'
   | 'zap' | 'check' | 'tv' | 'sparkles' | 'music' | 'link' | 'copy' | 'refresh' | 'listPlus' | 'clock'
-  | 'chevronRight' | 'chevronLeft' | 'info' | 'alert' | 'wifi' | 'edit' | 'qr' | 'mic' | 'disc' | 'more';
+  | 'chevronRight' | 'chevronLeft' | 'info' | 'alert' | 'wifi' | 'edit' | 'qr' | 'mic' | 'disc' | 'more'
+  | 'shield' | 'lock' | 'unlock' | 'message';
 
 const PATHS: Record<IconName, string> = {
   play: 'M7 4.5v15l12-7.5z',
@@ -47,6 +48,10 @@ const PATHS: Record<IconName, string> = {
   mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11.5a6.5 6.5 0 0013 0M12 18v3M8.5 21h7',
   disc: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 10a2 2 0 100 4 2 2 0 000-4zM12 7.5v.5M12 16v.5',
   more: 'M5 12h.5M12 12h.5M19 12h.5',
+  shield: 'M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6zM9 12l2.2 2.2L15.5 10',
+  lock: 'M6.5 10.5h11V20h-11zM8.5 10.5V8a3.5 3.5 0 017 0v2.5M12 14v2.5',
+  unlock: 'M6.5 10.5h11V20h-11zM8.5 10.5V8a3.5 3.5 0 016.7-1.4M12 14v2.5',
+  message: 'M4 5.5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
 };
 
 export function Icon({ name, size = 22, filled, className, strokeWidth = 1.9 }: { name: IconName; size?: number; filled?: boolean; className?: string; strokeWidth?: number }) {

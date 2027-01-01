@@ -2,7 +2,7 @@ import type { KaraokeState, Library, PendingItem, Playlist, Settings, Song } fro
 
 export type RemoteState = { state: KaraokeState; at: number };
 
-export type TabId = 'queue' | 'search' | 'favorites' | 'playlists' | 'party' | 'history' | 'settings';
+export type TabId = 'queue' | 'search' | 'favorites' | 'playlists' | 'party' | 'history' | 'settings' | 'admin';
 
 export type NewSongRequest = {
   artist: string;
@@ -25,6 +25,11 @@ export type Dash = {
   connected: number;
   favorites: string[];
   playlists: Playlist[];
+  /** Admin de la soirée (clé gardée sur ce téléphone et reconnue par la TV). */
+  isAdmin: boolean;
+  adminKey: string;
+  claimAdmin: (name?: string, code?: string) => Promise<boolean>;
+  releaseAdmin: () => void;
   send: (type: string, payload?: unknown) => void;
   isFavorite: (songId: string) => boolean;
   toggleFavorite: (songId: string) => void;
