@@ -69,6 +69,33 @@ export async function dispatchAddSong(token: string, inputs: { id: string; title
   }
 }
 
+/** Déclenche la réparation des paroles (workflow repair-lyrics.yml), sans réencoder l'audio. */
+export async function dispatchRepairLyrics(token: string, inputs: { ids?: string; all?: string; autoAlign?: string; force?: string }): Promise<void> {
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOWS.repairLyrics}/dispatches`, {
+    method: 'POST',
+    headers: ghHeaders(token),
+    body: JSON.stringify({
+      ref: 'main',
+      inputs: {
+        ids: inputs.ids || '',
+        all: inputs.all || 'false',
+        auto_align: inputs.autoAlign || 'true',
+        force: inputs.force || 'false',
+      },
+    }),
+  });
+  if (res.status !== 204) {
+    let msg = '';
+    try {
+      const j = (await res.json()) as { message?: string };
+      msg = j.message || '';
+    } catch {
+      /* pas de corps */
+    }
+    throw new Error(explain(res.status, 'GitHub a refusé la demande' + (msg ? ` : ${msg}` : '')));
+  }
+}
+
 /** Vérifie qu'un jeton GitHub est valide et renvoie le compte associé. */
 export async function checkToken(token: string): Promise<{ login: string }> {
   const res = await fetch('https://api.github.com/user', { headers: ghHeaders(token) });

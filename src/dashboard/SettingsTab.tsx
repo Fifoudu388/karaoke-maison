@@ -61,6 +61,26 @@ function formatOffset(v: number): string {
   return `${n > 0 ? '+' : n < 0 ? '−' : ''}${txt} s`;
 }
 
+/** Durée minimale d'un blanc instrumental (secondes) pour afficher ♪ : 1 à 8 s par pas de 0,5 s, 2,5 s par défaut. */
+const INTERLUDE_KEY = 'km.interlude.v1';
+const INTERLUDE_DEFAULT = 2.5;
+function normInterlude(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return INTERLUDE_DEFAULT;
+  return Math.round(clamp(n, 1, 8) * 2) / 2;
+}
+function loadLocalInterlude(): number {
+  try {
+    const raw = localStorage.getItem(INTERLUDE_KEY);
+    return raw === null ? INTERLUDE_DEFAULT : normInterlude(raw);
+  } catch {
+    return INTERLUDE_DEFAULT;
+  }
+}
+function formatInterlude(v: number): string {
+  return normInterlude(v).toFixed(1).replace('.', ',').replace(',0', '') + ' s';
+}
+
 export function SettingsTab({ dash }: { dash: Dash }) {
   const { settings, updateSettings } = dash;
   const [token, setToken] = useState(settings.token);
@@ -148,6 +168,29 @@ export function SettingsTab({ dash }: { dash: Dash }) {
     offsetTimer.current = window.setTimeout(() => {
       dash.send('lyricsOffset', { value: v });
       window.setTimeout(() => setOffsetDraft(null), 700);
+    }, 120);
+  };
+
+  // Blancs instrumentaux (♪) : la valeur de la TV fait foi ; en attendant, on garde la valeur de cet appareil.
+  const remoteInterlude = dash.remote?.state?.interludeSec;
+  const [interludeLocal, setInterludeLocal] = useState<number>(loadLocalInterlude);
+  const [interludeDraft, setInterludeDraft] = useState<number | null>(null);
+  const interludeTimer = useRef<number | null>(null);
+  const interludeSec = typeof remoteInterlude === 'number' ? normInterlude(remoteInterlude) : interludeLocal;
+  const shownInterlude = interludeDraft ?? interludeSec;
+  const onInterlude = (sec: number) => {
+    const v = normInterlude(sec);
+    setInterludeDraft(v);
+    setInterludeLocal(v);
+    try {
+      localStorage.setItem(INTERLUDE_KEY, String(v));
+    } catch {
+      /* ignore */
+    }
+    if (interludeTimer.current) window.clearTimeout(interludeTimer.current);
+    interludeTimer.current = window.setTimeout(() => {
+      dash.send('interlude', { value: v });
+      window.setTimeout(() => setInterludeDraft(null), 700);
     }, 120);
   };
 
@@ -432,6 +475,44 @@ Ouvre le diagnostic sur l'écran TV (petit bouton « Diagnostic » en bas, ou to
         <div className="settings-actions">
           <button type="button" className="btn-text" onClick={() => onGuideOffset(0)} disabled={shownGuideOffset === 0}>
             Remettre à 0 ms
+          </button>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <h3 className="settings-title">
+          Blancs instrumentaux ♪ <span className="badge badge-accent">{formatInterlude(shownInterlude)}</span>
+        </h3>
+        <p className="settings-text">
+          Sur la TV, le symbole ♪ n'apparaît que lorsque la musique joue seule pendant au moins cette durée. En dessous, la dernière ligne
+          chantée reste affichée (plus de ♪ pour un petit silence entre deux phrases). Après la dernière ligne, ♪ ne s'affiche plus : la TV
+          montre « Fin de la chanson ». Le réglage est commun à tous les téléphones de la soirée.
+        </p>
+        <div className="guide-row">
+          <Icon name="music" size={18} />
+          <input
+            type="range"
+            min={1}
+            max={8}
+            step={0.5}
+            value={shownInterlude}
+            onChange={(e) => onInterlude(Number(e.target.value))}
+            aria-label="Durée minimale d'un blanc instrumental en secondes"
+          />
+          <span className="guide-val">{formatInterlude(shownInterlude)}</span>
+        </div>
+        <div className="guide-scale">
+          <span>1 s · ♪ dès les petits blancs</span>
+          <span>8 s · ♪ seulement pour les longs instrumentaux</span>
+        </div>
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="btn-text"
+            onClick={() => onInterlude(INTERLUDE_DEFAULT)}
+            disabled={shownInterlude === INTERLUDE_DEFAULT}
+          >
+            Remettre à 2,5 s
           </button>
         </div>
       </section>

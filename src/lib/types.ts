@@ -13,6 +13,13 @@ export type Song = {
   sourceUrl?: string;
   addedAt?: string;
   sizeBytes?: number;
+  /** Fournisseur des paroles (lrclib, lrc.red, lyrics.ovh…). */
+  lyricsSource?: string;
+  /** Score de qualité des paroles (0 à 100). */
+  lyricsQuality?: number;
+  lyricsGrade?: string;
+  /** Alignement mot-à-mot local (ex. faster-whisper). */
+  lyricsAlignedBy?: string;
 };
 
 export type Library = {
@@ -123,6 +130,8 @@ export type KaraokeState = {
   guide: number;
   /** Décalage des paroles en secondes (-2 à +2) : positif = paroles affichées plus tard. */
   lyricsOffset: number;
+  /** Durée minimale d'un blanc (secondes) pour afficher l'interlude ♪ sur la TV (1 à 8, 2,5 par défaut). */
+  interludeSec?: number;
   /** Compensation manuelle de la voix guide en millisecondes (-800 à +800) : positif = voix plus tard. */
   guideOffset?: number;
   /** Voix guide côté TV : false = cette TV n'a pas pu lire la deuxième piste (jauge désactivée). */

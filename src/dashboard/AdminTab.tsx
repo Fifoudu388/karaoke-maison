@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dispatchRepairLyrics } from '../lib/github';
 import { clamp } from '../lib/util';
 import { Icon, toast } from '../lib/ui';
 import type { Dash } from './shared';
@@ -34,6 +35,27 @@ export default function AdminTab({ dash }: { dash: Dash }) {
   const [tvMsg, setTvMsg] = useState('');
   const [tvMode, setTvMode] = useState<'banner' | 'fullscreen'>('banner');
   const [showKey, setShowKey] = useState(false);
+  const [repairBusy, setRepairBusy] = useState(false);
+  const weakLyrics = dash.library.songs.filter(
+    (s) => !s.hasWordSync || typeof s.lyricsQuality !== 'number' || s.lyricsQuality < 70,
+  );
+
+  const repairLyrics = async (ids?: string) => {
+    const token = dash.settings.token.trim();
+    if (!token) {
+      toast('Ajoute un jeton GitHub dans Réglages pour lancer la réparation des paroles.', 'error', 4500);
+      return;
+    }
+    setRepairBusy(true);
+    try {
+      await dispatchRepairLyrics(token, { ids: ids || '', autoAlign: 'true' });
+      toast(ids ? 'Réparation des paroles lancée sur GitHub Actions.' : 'Réparation des paroles faibles lancée sur GitHub Actions.', 'ok', 5000);
+    } catch (e) {
+      toast((e as Error).message || 'GitHub a refusé la demande.', 'error', 6000);
+    } finally {
+      setRepairBusy(false);
+    }
+  };
 
   const claim = async (withCode: boolean) => {
     setBusy(true);
@@ -458,6 +480,42 @@ export default function AdminTab({ dash }: { dash: Dash }) {
           </div>
         </section>
       ) : null}
+
+      <section className="admin-card">
+        <h3 className="settings-title">
+          <Icon name="music" size={18} /> Paroles de la bibliothèque
+        </h3>
+        <p className="settings-text">
+          Relance les paroles d'une chanson ou de toutes les chansons faibles sur GitHub Actions, sans réencoder l'audio et sans cookies
+          YouTube : LRCLIB puis lrc.red, Lyrics.ovh en dernier recours, et un alignement mot-à-mot local (faster-whisper) quand le mot-à-mot
+          manque ou qu'il est moyen. Le résultat arrive dans la bibliothèque en quelques minutes.
+        </p>
+        {weakLyrics.length ? (
+          <p className="settings-hint">
+            {weakLyrics.length} chanson{weakLyrics.length > 1 ? 's' : ''} sans mot-à-mot fiable :{' '}
+            {weakLyrics.slice(0, 6).map((s) => s.title).join(', ')}
+            {weakLyrics.length > 6 ? `… (+${weakLyrics.length - 6})` : ''}
+          </p>
+        ) : (
+          <p className="settings-hint">Toutes les chansons ont un mot-à-mot de bonne qualité.</p>
+        )}
+        {!dash.settings.token.trim() ? <p className="settings-hint">Ajoute un jeton GitHub dans Réglages pour lancer la réparation.</p> : null}
+        <div className="admin-btn-row">
+          <button className="btn btn-primary btn-small" disabled={repairBusy || !dash.settings.token.trim()} onClick={() => repairLyrics()}>
+            <Icon name="refresh" size={16} />{' '}
+            {repairBusy ? 'Envoi…' : `Reconstruire les paroles faibles${weakLyrics.length ? ` (${weakLyrics.length})` : ''}`}
+          </button>
+          {state?.current ? (
+            <button
+              className="btn btn-ghost btn-small"
+              disabled={repairBusy || !dash.settings.token.trim()}
+              onClick={() => repairLyrics(state.current!.songId)}
+            >
+              <Icon name="music" size={16} /> Réparer « {state.current.title} »
+            </button>
+          ) : null}
+        </div>
+      </section>
 
       <section className="admin-card">
         <h3 className="settings-title">

@@ -32,9 +32,15 @@ function round(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
+const SYMBOL_ONLY_LINE = /^[\s♪♫♩♬🎵🎶·…\-–—]+$/u;
+
 export function prepareLyrics(raw: RawLyrics | null | undefined): PreparedLyrics {
   const lines = raw?.lines && Array.isArray(raw.lines) ? raw.lines : [];
-  const timed = lines.filter((l) => typeof l.start === 'number' && isFinite(l.start));
+  // Les lignes qui ne contiennent qu'un symbole musical (♪, ♫…) ne sont pas du texte chanté :
+  // on les retire, les blancs entre les vraies lignes suffisent à déclencher l'interlude.
+  const timed = lines.filter(
+    (l) => typeof l.start === 'number' && isFinite(l.start) && !(l.text && SYMBOL_ONLY_LINE.test(l.text.trim())),
+  );
   if (timed.length) {
     const sorted = [...timed].sort((a, b) => a.start - b.start);
     const out: TimedLine[] = sorted.map((ln, i) => {

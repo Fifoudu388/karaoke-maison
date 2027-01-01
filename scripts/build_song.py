@@ -37,6 +37,9 @@ from pathlib import Path
 
 import yaml
 
+import auto_align
+from lyrics_quality import evaluate_lyrics, is_weak
+
 UA = "KaraokeMaison/1.0 (https://github.com/Fifoudu388/karaoke-maison)"
 # lrc.red demande un User-Agent qui identifie l'application et un lien de contact.
 LRC_RED_UA = "KaraokeMaison/1.0 (https://fifoudu388.github.io/karaoke-maison; https://github.com/Fifoudu388/karaoke-maison)"
@@ -389,6 +392,41 @@ def fetch_lrcred_candidates(title: str, artist: str, duration: float | None = No
     return out
 
 
+def fetch_lyricsovh(title: str, artist: str, duration: float | None = None):
+    """Dernier recours gratuit (sans clé) : paroles en texte simple, non synchronisées.
+
+    Utilisé uniquement quand aucun fournisseur n'a de paroles synchronisées (ligne ou mot).
+    """
+    if not title or not artist:
+        return []
+    try:
+        data = http_json(
+            "https://api.lyrics.ovh/v1/" + urllib.parse.quote(artist) + "/" + urllib.parse.quote(title),
+            timeout=15,
+            headers={"Accept": "application/json"},
+        )
+    except Exception as e:  # noqa: BLE001
+        log("lyrics.ovh échec:", title, e)
+        return []
+    text = str(data.get("lyrics") or "").strip()
+    if not text:
+        return []
+    log("lyrics.ovh : paroles texte trouvées pour", title)
+    return [
+        {
+            "provider": "lyrics.ovh",
+            "id": f"lyrics.ovh:{norm(artist)}:{norm(title)}",
+            "trackName": title,
+            "artistName": artist,
+            "duration": duration,
+            "hasWordSync": False,
+            "lyricsfile": None,
+            "syncedLyrics": None,
+            "plainLyrics": text,
+        }
+    ]
+
+
 def parse_lyricsfile(text: str):
     """Transforme le fichier YAML mot-à-mot de LRCLIB en lignes normalisées."""
     data = yaml.safe_load(text) or {}
@@ -534,8 +572,21 @@ def has_word_match(cands, duration: float | None) -> bool:
 
 
 def choose_lyrics(cands, duration: float | None):
+    """Choisit les meilleures paroles avec un ordre de priorité clair.
+
+    1. Mot-à-mot qui colle à la durée (±2,5 s) : LRCLIB, puis lrc.red, puis une autre source
+       mot-à-mot (l'alignement local est appliqué après, s'il manque).
+    2. Ligne par ligne qui colle à la durée (±2,5 s).
+    3. Repli : mot-à-mot puis ligne par ligne avec une tolérance de durée plus large.
+    4. Texte simple en dernier recours (LRCLIB, lrc.red, puis lyrics.ovh).
+    À fournisseur égal, le score de qualité (lyrics_quality) départage les candidats.
+    """
+    def empty_result():
+        q = evaluate_lyrics([], False, duration)
+        return {"source": None, "hasLyrics": False, "hasWordSync": False, "lines": [], "plain": "", "quality": q}
+
     if not cands:
-        return {"source": None, "hasLyrics": False, "hasWordSync": False, "lines": [], "plain": ""}
+        return empty_result()
 
     def diff(c):
         d = c.get("duration")
@@ -546,88 +597,106 @@ def choose_lyrics(cands, duration: float | None):
         except (TypeError, ValueError):
             return 99.0
 
-    def has_synced(c):
-        return bool(c.get("syncedLyrics") or c.get("lyricsfile"))
-
     def provider(c):
         return c.get("provider") or "lrclib"
 
-    # LRCLIB reste prioritaire quand son mot-à-mot (ou sa ligne) colle à la durée ;
-    # lrc.red sert de secours et ne passe devant que si LRCLIB n'a rien de ce niveau.
-    WORD_PROV = {"lrclib": 0, "lrc.red": 1}
-    word_cands = sorted(
-        [c for c in cands if c.get("hasWordSync") and (c.get("lyricsfile") or c.get("syncedLyrics"))],
-        key=lambda c: (WORD_PROV.get(provider(c), 2), diff(c)),
-    )
-    word_ids = {(provider(c), c.get("id")) for c in word_cands}
-    line_cands = sorted(
-        [c for c in cands if has_synced(c) and (provider(c), c.get("id")) not in word_ids],
-        key=lambda c: (WORD_PROV.get(provider(c), 2), diff(c)),
-    )
-
-    MAX_MATCH = LYRICS_MAX_MATCH  # écart de durée toléré (~2 s) pour préférer une entrée qui colle à l'audio
-    picked = None
-    lines = []
-    word_sync = False
-
-    # 1) Mot-à-mot dont la durée est la plus proche de l'audio (±2 s).
-    for c in word_cands:
-        if duration is not None and diff(c) > MAX_MATCH:
+    PROVIDER_RANK = {"lrclib": 0, "lrc.red": 1, "auto-align": 2, "lyrics.ovh": 3}
+    evaluated = []
+    for c in cands:
+        lines, ws = _parse_candidate(c, want_words=True)
+        has_words = bool(ws and any(l.get("words") for l in lines or []))
+        if not lines and not str(c.get("plainLyrics") or "").strip():
             continue
-        l, ws = _parse_candidate(c, want_words=True)
-        if ws and _line_timing_ok(l, duration, word_sync=True):
-            picked, lines, word_sync = c, l, True
-            break
-    # 2) Ligne par ligne dont la durée est la plus proche de l'audio (±2 s) et timings cohérents.
-    if picked is None:
-        for c in line_cands:
-            if duration is not None and diff(c) > MAX_MATCH:
-                continue
-            l, _ = _parse_candidate(c, want_words=False)
-            if l and _line_timing_ok(l, duration):
-                picked, lines, word_sync = c, l, False
-                break
-    # 3) Repli : entrée synchronisée la plus proche, même si la durée diffère plus.
-    if picked is None:
-        for c in word_cands:
-            if diff(c) <= 12.0:
-                l, ws = _parse_candidate(c, want_words=True)
-                if l:
-                    picked, lines, word_sync = c, l, ws
-                    break
-    if picked is None:
-        for c in line_cands:
-            if diff(c) <= 15.0 or diff(c) == 99.0:
-                l, _ = _parse_candidate(c, want_words=False)
-                if l:
-                    picked, lines, word_sync = c, l, False
-                    break
-    if picked is None:
-        plain_cands = sorted([c for c in cands if c.get("plainLyrics")], key=diff)
-        picked = plain_cands[0] if plain_cands else cands[0]
-        lines, word_sync = [], False
+        q = evaluate_lyrics(lines, has_words, duration)
+        evaluated.append(
+            {
+                "c": c,
+                "lines": lines or [],
+                "word": has_words,
+                "q": q,
+                "diff": diff(c),
+                "prov": provider(c),
+            }
+        )
+    if not evaluated:
+        return empty_result()
 
-    prov = provider(picked)
-    prov_label = "lrc.red" if prov == "lrc.red" else "LRCLIB"
-    log(
-        "Paroles choisies : %s %s « %s » — %s (%ss, écart %.2fs, mot-à-mot=%s, %d lignes)"
-        % (prov_label, picked.get("isrc") if prov == "lrc.red" else picked.get("id"), picked.get("trackName"),
-           picked.get("artistName"), picked.get("duration"), diff(picked), word_sync, len(lines))
+    def pick(filt):
+        pool = [e for e in evaluated if filt(e)]
+        if not pool:
+            return None
+        return sorted(
+            pool,
+            key=lambda e: (PROVIDER_RANK.get(e["prov"], 9), -e["q"]["score"], e["diff"]),
+        )[0]
+
+    MAX_MATCH = LYRICS_MAX_MATCH  # écart de durée toléré (~2,5 s) pour une entrée qui colle à l'audio
+    picked = None
+    # 1) Mot-à-mot qui colle à la durée (LRCLIB puis lrc.red puis autre source mot-à-mot).
+    picked = pick(
+        lambda e: e["word"]
+        and _line_timing_ok(e["lines"], duration, word_sync=True)
+        and (duration is None or e["diff"] <= MAX_MATCH)
     )
-    plain = picked.get("plainLyrics") or ""
+    # 2) Ligne par ligne qui colle à la durée.
+    if picked is None:
+        picked = pick(
+            lambda e: e["lines"]
+            and not e["word"]
+            and _line_timing_ok(e["lines"], duration)
+            and (duration is None or e["diff"] <= MAX_MATCH)
+        )
+    # 3) Repli : mot-à-mot puis ligne par ligne, tolérance de durée plus large.
+    if picked is None:
+        picked = pick(lambda e: e["word"] and bool(e["lines"]) and e["diff"] <= 12.0)
+    if picked is None:
+        picked = pick(lambda e: bool(e["lines"]) and not e["word"] and (e["diff"] <= 15.0 or e["diff"] >= 99.0))
+    # 4) Texte simple en dernier recours.
+    if picked is None:
+        plain_pool = [e for e in evaluated if str(e["c"].get("plainLyrics") or "").strip()]
+        if plain_pool:
+            picked = sorted(plain_pool, key=lambda e: (PROVIDER_RANK.get(e["prov"], 9), e["diff"]))[0]
+    if picked is None:
+        picked = evaluated[0]
+
+    c = picked["c"]
+    prov = picked["prov"]
+    lines = picked["lines"] if picked["lines"] else []
+    word_sync = bool(picked["word"] and lines)
+    quality = picked["q"] if lines else evaluate_lyrics([], False, duration)
+    prov_label = {"lrc.red": "lrc.red", "lyrics.ovh": "Lyrics.ovh"}.get(prov, "LRCLIB")
+    log(
+        "Paroles choisies : %s %s « %s » — %s (%ss, écart %.2fs, mot-à-mot=%s, %d lignes, score %s %s)"
+        % (
+            prov_label,
+            c.get("isrc") if prov == "lrc.red" else c.get("id"),
+            c.get("trackName"),
+            c.get("artistName"),
+            c.get("duration"),
+            picked["diff"],
+            word_sync,
+            len(lines),
+            quality.get("score"),
+            quality.get("grade"),
+        )
+    )
+    plain = c.get("plainLyrics") or ""
     result = {
         "source": prov,
-        "matchedTrack": picked.get("trackName"),
-        "matchedArtist": picked.get("artistName"),
+        "matchedTrack": c.get("trackName"),
+        "matchedArtist": c.get("artistName"),
         "hasLyrics": bool(lines),
         "hasWordSync": bool(word_sync and any(l.get("words") for l in lines)),
         "lines": lines,
         "plain": plain if not lines else "",
+        "quality": quality,
     }
     if prov == "lrc.red":
-        result["lrcredIsrc"] = picked.get("isrc") or picked.get("id")
+        result["lrcredIsrc"] = c.get("isrc") or c.get("id")
+    elif prov == "lyrics.ovh":
+        result["lyricsOvhId"] = c.get("id")
     else:
-        result["lrclibId"] = picked.get("id")
+        result["lrclibId"] = c.get("id")
     return result
 
 
@@ -1512,10 +1581,35 @@ def main():
         # Secours lrc.red uniquement si LRCLIB n'a pas déjà un mot-à-mot qui colle à l'audio.
         if not has_word_match(cands, duration):
             cands.extend(fetch_lrcred_candidates(title, artist, duration))
+        # Dernier recours : texte simple gratuit (Lyrics.ovh) si aucun candidat synchronisé.
+        if not any((c.get("syncedLyrics") or c.get("lyricsfile")) for c in cands):
+            cands.extend(fetch_lyricsovh(title, artist, duration))
     lyrics = choose_lyrics(cands, duration)
-    log(f"Paroles : {len(lyrics['lines'])} lignes, mot-à-mot={lyrics['hasWordSync']}")
+    log(f"Paroles : {len(lyrics['lines'])} lignes, mot-à-mot={lyrics['hasWordSync']}, qualité {lyrics['quality'].get('score')} ({lyrics['quality'].get('grade')})")
 
     mp3, vocals_mp3 = separate_and_encode(song_id, title, artist)
+
+    # Auto-alignement local gratuit (faster-whisper) sur la voix isolée si les paroles sont
+    # sans mot-à-mot ou de qualité moyenne (désactivable avec AUTO_ALIGN=0).
+    if vocals_mp3 and os.environ.get("AUTO_ALIGN", "1") != "0" and is_weak(bool(lyrics.get("hasWordSync")), lyrics.get("quality")):
+        try:
+            src_lines = lyrics.get("lines") or auto_align.lines_from_plain(lyrics.get("plain") or "")
+            aligned, astats, aerr = auto_align.align_file(src_lines, str(vocals_mp3))
+            if aligned:
+                lyrics["lines"] = aligned
+                lyrics["plain"] = ""
+                lyrics["hasLyrics"] = True
+                lyrics["hasWordSync"] = True
+                lyrics["alignedBy"] = "faster-whisper"
+                lyrics["quality"] = evaluate_lyrics(aligned, True, duration)
+                log(
+                    "Auto-alignement mot-à-mot : %s/%s mots reconnus, score %s (%s)"
+                    % (astats.get("matched"), astats.get("lyric_words"), lyrics["quality"].get("score"), lyrics["quality"].get("grade"))
+                )
+            elif aerr:
+                log("Auto-alignement ignoré :", aerr)
+        except Exception as e:  # noqa: BLE001
+            log("Auto-alignement impossible :", e)
 
     (OUT / f"{song_id}.json").write_text(json.dumps(lyrics, ensure_ascii=False), encoding="utf-8")
     meta = {
@@ -1528,6 +1622,9 @@ def main():
         "hasVocals": bool(vocals_mp3),
         "hasLyrics": bool(lyrics["hasLyrics"]),
         "hasWordSync": bool(lyrics["hasWordSync"]),
+        "lyricsSource": lyrics.get("source"),
+        "lyricsQuality": (lyrics.get("quality") or {}).get("score"),
+        "lyricsGrade": (lyrics.get("quality") or {}).get("grade"),
         "source": source_label,
         "sourceTitle": (info.get("title") or "").strip(),
         "sourceChannel": (info.get("channel") or info.get("uploader") or "").strip(),
@@ -1535,6 +1632,8 @@ def main():
         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sizeBytes": mp3.stat().st_size,
     }
+    if lyrics.get("alignedBy"):
+        meta["lyricsAlignedBy"] = lyrics.get("alignedBy")
     if vocals_mp3:
         meta["vocalsFile"] = f"{song_id}.vocals.mp3"
         meta["vocalsSizeBytes"] = vocals_mp3.stat().st_size

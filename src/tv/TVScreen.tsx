@@ -50,6 +50,13 @@ function normOffset(v: unknown): number {
   const r = Math.round(clamp(n, -2, 2) * 10) / 10;
   return Object.is(r, -0) ? 0 : r;
 }
+/** Durée minimale d'un blanc instrumental (secondes) pour montrer ♪ sur la TV : 1 à 8 s, 2,5 s par défaut. */
+const DEFAULT_INTERLUDE_SEC = 2.5;
+function normInterlude(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return DEFAULT_INTERLUDE_SEC;
+  return Math.round(clamp(n, 1, 8) * 2) / 2;
+}
 /** Compensation manuelle de la voix guide en ms : -800 à +800 (positif = voix entendue plus tard). */
 function normGuideOffset(v: unknown): number {
   const n = Number(v);
@@ -289,6 +296,7 @@ function loadTvState(): KaraokeState {
           ...s,
           guide: normGuide((s as Partial<KaraokeState>).guide),
           lyricsOffset: normOffset((s as Partial<KaraokeState>).lyricsOffset),
+          interludeSec: normInterlude((s as Partial<KaraokeState>).interludeSec),
           guideOffset: normGuideOffset((s as Partial<KaraokeState>).guideOffset),
           // L'admin et la pause générale survivent à un rafraîchissement / relancement de la TV.
           admin: s.admin && typeof s.admin.id === 'string' && s.admin.id ? { id: s.admin.id, name: String(s.admin.name || 'Admin'), since: Number(s.admin.since) || Date.now() } : null,
@@ -2352,6 +2360,14 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
         });
         return;
       }
+      case 'interlude': {
+        const sec = normInterlude(p.value);
+        commit((d) => {
+          d.interludeSec = sec;
+        });
+        logTv('blancs instrumentaux (♪) à partir de', sec, 's');
+        return;
+      }
       case 'guideOffset': {
         const ms = normGuideOffset(p.value);
         commit((d) => {
@@ -2610,7 +2626,7 @@ export default function TVScreen({ roomParam }: { roomParam: string }) {
           </header>
 
           <main className="tv-lyrics-wrap">
-            <LyricsView lyrics={lyrics} time={time - lyricsOffset} title={current.title} />
+            <LyricsView lyrics={lyrics} time={time - lyricsOffset} title={current.title} interludeSec={normInterlude(state?.interludeSec)} />
           </main>
 
           <footer className="tv-foot">

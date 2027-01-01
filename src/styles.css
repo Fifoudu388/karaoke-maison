@@ -3072,6 +3072,11 @@ input::placeholder {
   font-weight: 500;
 }
 
+.lyric-end-song {
+  color: var(--accent-2);
+  text-shadow: 0 0 30px var(--accent-glow);
+}
+
 .lyric-interlude {
   padding: 0.1em 0;
 }

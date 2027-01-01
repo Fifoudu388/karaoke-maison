@@ -15,7 +15,7 @@ const ENV_RELEASE = (import.meta.env.VITE_RELEASE_BASE as string | undefined)?.r
 /** Release GitHub contenant les instrumentaux MP3. */
 export const RELEASE_BASE = ENV_RELEASE ?? `https://github.com/${OWNER}/${REPO}/releases/download/library`;
 
-export const WORKFLOWS = { addSong: 'add-song.yml' };
+export const WORKFLOWS = { addSong: 'add-song.yml', repairLyrics: 'repair-lyrics.yml' };
 
 export const APP_VERSION = '1.0.0';
 
