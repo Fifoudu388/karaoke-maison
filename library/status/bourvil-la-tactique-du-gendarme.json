@@ -1,6 +1,0 @@
-{
-  "id": "bourvil-la-tactique-du-gendarme",
-  "updatedAt": "2027-01-01T13:38:38Z",
-  "status": "error",
-  "message": "commande échouée (1) : /opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m demucs -n — import numpy as np | ModuleNotFoundError: No module named 'numpy'"
-}
