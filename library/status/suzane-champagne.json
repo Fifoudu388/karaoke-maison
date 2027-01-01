@@ -1,6 +1,5 @@
 {
   "id": "suzane-champagne",
-  "updatedAt": "2027-01-01T10:20:04Z",
-  "status": "error",
-  "message": "commande échouée (1) : /opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m demucs -n — import numpy as np | ModuleNotFoundError: No module named 'numpy'"
+  "updatedAt": "2027-01-01T10:21:19Z",
+  "status": "building"
 }
