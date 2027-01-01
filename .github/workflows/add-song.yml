@@ -3,24 +3,25 @@ name: Ajouter une chanson
 on:
   workflow_dispatch:
     inputs:
-      id:
-        description: "Identifiant unique de la chanson"
+      query:
+        description: "Lien YouTube Music ou YouTube (l'identifiant, le titre et l'artiste sont déduits automatiquement)"
         required: true
         type: string
+      id:
+        description: "Identifiant court facultatif (déduit du lien s'il est vide)"
+        required: false
+        type: string
+        default: ""
       title:
-        description: "Titre"
+        description: "Titre facultatif (déduit du lien s'il est vide)"
         required: false
         type: string
         default: ""
       artist:
-        description: "Artiste"
+        description: "Artiste facultatif (déduit du lien s'il est vide)"
         required: false
         type: string
         default: ""
-      query:
-        description: "Recherche (artiste titre) ou lien YouTube Music / YouTube (prioritaire, sans recherche)"
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -51,8 +52,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --quiet --upgrade pip
-          python -m pip install --quiet torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install --quiet "yt-dlp[default]" "demucs==4.1.0" numpy "pyyaml"
+          python -m pip install --quiet "yt-dlp[default]" "demucs" "pyyaml"
 
       - name: Fournisseur PO token bgutil (gratuit, open source)
         run: bash scripts/start_pot_provider.sh
@@ -127,14 +127,3 @@ jobs:
         env:
           SONG_ID: ${{ inputs.id }}
         run: python3 scripts/status.py --mode error --message "La chanson est prête mais la publication dans la bibliothèque a échoué. Réessaie."
-
-      - name: Nettoyer l'artefact temporaire
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
-            --jq '.artifacts[] | select(.name == "song-package") | .id' |
-          while read -r id; do
-            [ -n "$id" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
-          done
