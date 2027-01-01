@@ -1,6 +1,5 @@
 {
   "id": "suzane-champagne",
-  "updatedAt": "2026-12-31T22:50:01Z",
-  "status": "error",
-  "message": "YouTube n'a pas pu fournir cette chanson même avec le secret YT_COOKIES (cookies expirés ou invalides, ou vidéo indisponible). Exporte de nouveau cookies.txt depuis ton navigateur et remplace le secret YT_COOKIES, puis réessaie."
+  "updatedAt": "2027-01-01T10:14:58Z",
+  "status": "building"
 }
