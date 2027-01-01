@@ -543,11 +543,11 @@ def _parse_candidate(c, want_words: bool):
             log("lyricsfile illisible:", e)
             parsed = []
         has_words = any(l.get("words") for l in parsed or [])
-        if parsed and has_words and (want_words or c.get("hasWordSync")):
+        if parsed:
+            # Un lyricsfile lrc.red « ligne par ligne » n'a pas de mots : on garde ses lignes
+            # (word_sync=False), l'auto-alignement local pourra ajouter les mots ensuite.
             lines = parsed
-            word_sync = True
-        elif parsed and not want_words:
-            lines = parsed
+            word_sync = bool(has_words and (want_words or c.get("hasWordSync")))
     if not lines and c.get("syncedLyrics") and not word_sync:
         lines = parse_lrc(c["syncedLyrics"])
     return _clean_lines(lines), word_sync

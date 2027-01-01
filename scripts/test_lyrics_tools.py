@@ -129,6 +129,22 @@ class ChooseTests(unittest.TestCase):
         res = bs.choose_lyrics(cands, 12.0)
         self.assertEqual(res["source"], "lrc.red")
 
+    def test_lyricsfile_without_words_is_usable_as_line_sync(self):
+        # Un lyricsfile lrc.red « ligne par ligne » (sans mots) doit rester exploitable.
+        y = (
+            "version: '1.0'\nlines:\n"
+            "  - text: \"Bonjour tout le monde\"\n    start_ms: 500\n    end_ms: 4000\n"
+            "  - text: \"Ce soir on chante\"\n    start_ms: 4500\n    end_ms: 9000\n"
+        )
+        cands = [
+            {"provider": "lrc.red", "id": "ISRC1", "trackName": "T", "artistName": "A", "duration": 12.0, "lyricsfile": y, "hasWordSync": False},
+        ]
+        res = bs.choose_lyrics(cands, 12.0)
+        self.assertEqual(res["source"], "lrc.red")
+        self.assertFalse(res["hasWordSync"])
+        self.assertEqual(len(res["lines"]), 2)
+        self.assertEqual(res["lines"][0]["text"], "Bonjour tout le monde")
+
     def test_best_quality_wins_within_provider(self):
         # Même durée (écart nul) : le candidat 2 a des mots de durée aberrante, le 1 est propre.
         bad = word_yaml(20).replace('end_ms: 1820', 'end_ms: 4620').replace('end_ms: 3020', 'end_ms: 6220').replace('end_ms: 8020', 'end_ms: 8820')

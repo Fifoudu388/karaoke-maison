@@ -73,26 +73,46 @@ def load_current(root: Path, song: dict) -> tuple[dict | None, dict | None]:
     return data, q
 
 
-def choose_for_song(song: dict) -> tuple[dict | None, str]:
-    """Interroge les fournisseurs et renvoie le meilleur résultat (sans auto-alignement)."""
+def choose_for_song(song: dict, source: str = "all") -> tuple[dict | None, str]:
+    """Interroge les fournisseurs et renvoie le meilleur résultat (sans auto-alignement).
+
+    ``source`` = "all" (ordre par défaut : lrc.red puis LRCLIB puis Lyrics.ovh),
+    "lrc.red" (uniquement lrc.red) ou "lrclib" (uniquement LRCLIB).
+    """
     title, artist, duration = song.get("title") or "", song.get("artist") or "", song.get("duration")
     cands = []
-    # Source par défaut : lrc.red d'abord ; LRCLIB en repli s'il n'y a pas de mot-à-mot lrc.red
-    # qui colle à la durée (LRCLIB mot-à-mot reste prioritaire sur lrc.red ligne par ligne).
-    try:
-        cands.extend(bs.fetch_lrcred_candidates(title, artist, duration))
-    except Exception as e:  # noqa: BLE001
-        log("  lrc.red échec :", e)
-    if not bs.has_word_match(cands, duration):
+    specific = (source or "all").strip().lower()
+    if specific == "lrc.red":
+        try:
+            cands.extend(bs.fetch_lrcred_candidates(title, artist, duration))
+        except Exception as e:  # noqa: BLE001
+            log("  lrc.red échec :", e)
+        if not cands:
+            return None, "lrc.red n'a pas de paroles utilisables"
+    elif specific == "lrclib":
         try:
             cands.extend(bs.fetch_lyrics_candidates(title, artist, duration))
         except Exception as e:  # noqa: BLE001
             log("  LRCLIB échec :", e)
-    if not any((c.get("syncedLyrics") or c.get("lyricsfile")) for c in cands):
+        if not cands:
+            return None, "LRCLIB n'a pas de paroles utilisables"
+    else:
+        # Source par défaut : lrc.red d'abord ; LRCLIB en repli s'il n'y a pas de mot-à-mot lrc.red
+        # qui colle à la durée (LRCLIB mot-à-mot reste prioritaire sur lrc.red ligne par ligne).
         try:
-            cands.extend(bs.fetch_lyricsovh(title, artist, duration))
+            cands.extend(bs.fetch_lrcred_candidates(title, artist, duration))
         except Exception as e:  # noqa: BLE001
-            log("  lyrics.ovh échec :", e)
+            log("  lrc.red échec :", e)
+        if not bs.has_word_match(cands, duration):
+            try:
+                cands.extend(bs.fetch_lyrics_candidates(title, artist, duration))
+            except Exception as e:  # noqa: BLE001
+                log("  LRCLIB échec :", e)
+        if not any((c.get("syncedLyrics") or c.get("lyricsfile")) for c in cands):
+            try:
+                cands.extend(bs.fetch_lyricsovh(title, artist, duration))
+            except Exception as e:  # noqa: BLE001
+                log("  lyrics.ovh échec :", e)
     if not cands:
         return None, "aucun fournisseur n'a de paroles"
     chosen = bs.choose_lyrics(cands, duration)
@@ -110,6 +130,18 @@ def main():
     ap.add_argument("--no-auto-align", action="store_true", help="Ne pas lancer faster-whisper")
     ap.add_argument("--auto-align", dest="auto_align", action="store_true", default=None, help="Forcer l'alignement local")
     ap.add_argument("--force", action="store_true", help="Remplacer même si le score baisse")
+    ap.add_argument(
+        "--source",
+        default=os.environ.get("SOURCE", "all"),
+        choices=["all", "lrc.red", "lrclib"],
+        help="Fournisseur forcé : all (ordre par défaut), lrc.red ou lrclib",
+    )
+    ap.add_argument(
+        "--max-drop",
+        type=float,
+        default=(float(os.environ["MAX_DROP"]) if os.environ.get("MAX_DROP", "").strip() else None),
+        help="Perte maximale de score autorisée lors d'un remplacement forcé (points)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="Afficher le rapport sans écrire les fichiers")
     ap.add_argument("--limit", type=int, default=0, help="Limiter le nombre de chansons traitées")
     ap.add_argument("--model", default=os.environ.get("WHISPER_MODEL", "base"), help="Modèle faster-whisper (défaut : base)")
@@ -171,7 +203,7 @@ def main():
             "status": "",
         }
 
-        chosen, err = choose_for_song(song)
+        chosen, err = choose_for_song(song, args.source)
         if chosen is None:
             row["after"] = before_q
             row["status"] = f"échec : {err}"
@@ -223,6 +255,14 @@ def main():
             or new_q.get("score", 0) > before_q.get("score", 0) + 0.5
         )
         keep_new = bool(args.force or improved)
+        drop_note = ""
+        if keep_new and args.max_drop is not None and cur_data is not None:
+            drop = float(before_q.get("score") or 0) - float(new_q.get("score") or 0)
+            if drop > args.max_drop + 1e-9:
+                keep_new = False
+                drop_note = (
+                    f" ; nouveau trop dégradé : {new_q.get('score')} < {before_q.get('score')} - {args.max_drop:g}"
+                )
         if keep_new:
             row["after"] = new_q
             row["hasWordSync"] = bool(chosen.get("hasWordSync"))
@@ -263,6 +303,8 @@ def main():
         else:
             row["after"] = before_q
             row["status"] = f"inchangée (score actuel {before_q.get('score')} ≥ nouveau {new_q.get('score')})"
+            row["status"] += drop_note
+            row["newSource"] = chosen.get("source")
             if align_err:
                 row["status"] += f" ; alignement : {align_err}"
             # Même sans remplacer les paroles, complète les métadonnées de qualité/source dans l'index
@@ -305,6 +347,14 @@ def main():
         ) + "\n"
     else:
         footer += "\nToutes les chansons traitées ont maintenant un mot-à-mot de bonne qualité.\n"
+    if args.source == "lrc.red":
+        switched = [r for r in rows if str(r.get("status") or "").startswith("mis à jour") and r.get("source") == "lrc.red"]
+        kept = [r for r in rows if r not in switched]
+        footer += f"\n**Titres passés sur lrc.red : {len(switched)} / {len(rows)}**\n"
+        if kept:
+            footer += "\n**Titres gardés sur leur ancienne source :**\n" + "".join(
+                f"- `{r['id']}` — {r.get('title')} : {r.get('status')}\n" for r in kept
+            )
     text = header + report + footer
     log("\n" + text)
     if not args.dry_run:
