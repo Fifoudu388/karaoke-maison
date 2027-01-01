@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:00:26Z",
+  "updatedAt": "2027-01-01T10:11:19Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -208,28 +208,6 @@
       "sizeBytes": 8628671,
       "vocalsFile": "queen-bohemian-rhapsody.vocals.mp3",
       "vocalsSizeBytes": 5752483
-    },
-    {
-      "id": "goldman-je-te-donne",
-      "title": "Je te donne",
-      "artist": "Jean-Jacques Goldman",
-      "duration": 265.49,
-      "audioFile": "goldman-je-te-donne.mp3",
-      "lyricsFile": "goldman-je-te-donne.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": true,
-      "source": "YouTube",
-      "sourceTitle": "Jean Jacques Goldman, Michael Jones - Je te donne",
-      "sourceChannel": "FrenchHype",
-      "sourceUrl": "https://www.youtube.com/watch?v=rIWoExE8FhA",
-      "addedAt": "2026-12-31T21:22:58Z",
-      "sizeBytes": 6373581,
-      "vocalsFile": "goldman-je-te-donne.vocals.mp3",
-      "vocalsSizeBytes": 4249093,
-      "needsOfficialSource": true,
-      "officialSourceStatus": "a_relancer",
-      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Jean-Jacques Goldman - Topic), à reconstruire après renouvellement du secret"
     },
     {
       "id": "aya-nakamura-djadja",
@@ -464,6 +442,25 @@
       "sizeBytes": 5530961,
       "vocalsFile": "abba-dancing-queen.vocals.mp3",
       "vocalsSizeBytes": 3687341
+    },
+    {
+      "id": "goldman-je-te-donne",
+      "title": "Je te donne",
+      "artist": "Jean-Jacques Goldman",
+      "duration": 265.4,
+      "audioFile": "goldman-je-te-donne.mp3",
+      "lyricsFile": "goldman-je-te-donne.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube Music",
+      "sourceTitle": "Je te donne",
+      "sourceChannel": "Jean-Jacques Goldman",
+      "sourceUrl": "https://www.youtube.com/watch?v=OfgtI6GvsDo",
+      "addedAt": "2027-01-01T10:11:12Z",
+      "sizeBytes": 6371073,
+      "vocalsFile": "goldman-je-te-donne.vocals.mp3",
+      "vocalsSizeBytes": 4247421
     }
   ]
 }
