@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T13:51:38Z",
+  "updatedAt": "2027-01-01T14:56:44Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -553,6 +553,25 @@
       "sizeBytes": 2146132,
       "vocalsFile": "keraconstantine-sommet-du-chaos.vocals.mp3",
       "vocalsSizeBytes": 1430793
+    },
+    {
+      "id": "aya-nakamura-copines",
+      "title": "Copines",
+      "artist": "Aya Nakamura",
+      "duration": 171.72,
+      "audioFile": "aya-nakamura-copines.mp3",
+      "lyricsFile": "aya-nakamura-copines.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": true,
+      "source": "YouTube",
+      "sourceTitle": "Copines",
+      "sourceChannel": "Aya Nakamura",
+      "sourceUrl": "https://www.youtube.com/watch?v=zHzuOWK6pQI",
+      "addedAt": "2027-01-01T14:56:28Z",
+      "sizeBytes": 4122859,
+      "vocalsFile": "aya-nakamura-copines.vocals.mp3",
+      "vocalsSizeBytes": 2748607
     }
   ]
 }
