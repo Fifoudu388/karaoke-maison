@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T21:31:52Z",
+  "updatedAt": "2027-01-01T21:42:48Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -550,8 +550,8 @@
       "sizeBytes": 4556697,
       "vocalsFile": "suzane-champagne.vocals.mp3",
       "vocalsSizeBytes": 3037831,
-      "lyricsSource": "lrclib",
-      "lyricsQuality": 86.4,
+      "lyricsSource": "lrc.red",
+      "lyricsQuality": 88.1,
       "lyricsGrade": "excellent",
       "lyricsAlignedBy": "faster-whisper"
     },
