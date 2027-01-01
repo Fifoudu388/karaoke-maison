@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:11:19Z",
+  "updatedAt": "2027-01-01T10:14:24Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -384,28 +384,6 @@
       "vocalsSizeBytes": 5778826
     },
     {
-      "id": "cloclo-comme-dhabitude",
-      "title": "Comme d'habitude",
-      "artist": "Claude François",
-      "duration": 249.77,
-      "audioFile": "cloclo-comme-dhabitude.mp3",
-      "lyricsFile": "cloclo-comme-dhabitude.json",
-      "hasVocals": true,
-      "hasLyrics": true,
-      "hasWordSync": false,
-      "source": "YouTube",
-      "sourceTitle": "Claude François - Comme d'habitude",
-      "sourceChannel": "Malabar Merlin",
-      "sourceUrl": "https://www.youtube.com/watch?v=kJl2ICLpj00",
-      "addedAt": "2026-12-31T22:21:16Z",
-      "sizeBytes": 5996182,
-      "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
-      "vocalsSizeBytes": 3997499,
-      "needsOfficialSource": true,
-      "officialSourceStatus": "a_relancer",
-      "needsOfficialReason": "YT_COOKIES expiré : version officielle trouvée dans YouTube Music (Claude François - Topic), à reconstruire après renouvellement du secret"
-    },
-    {
       "id": "renaud-mistral-gagnant",
       "title": "Mistral gagnant",
       "artist": "Renaud",
@@ -461,6 +439,25 @@
       "sizeBytes": 6371073,
       "vocalsFile": "goldman-je-te-donne.vocals.mp3",
       "vocalsSizeBytes": 4247421
+    },
+    {
+      "id": "cloclo-comme-dhabitude",
+      "title": "Comme d'habitude",
+      "artist": "Claude François",
+      "duration": 250.16,
+      "audioFile": "cloclo-comme-dhabitude.mp3",
+      "lyricsFile": "cloclo-comme-dhabitude.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube Music",
+      "sourceTitle": "Comme d'habitude",
+      "sourceChannel": "Claude François",
+      "sourceUrl": "https://www.youtube.com/watch?v=FRW67d-IZZE",
+      "addedAt": "2027-01-01T10:14:02Z",
+      "sizeBytes": 6005586,
+      "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
+      "vocalsSizeBytes": 4003769
     }
   ]
 }
