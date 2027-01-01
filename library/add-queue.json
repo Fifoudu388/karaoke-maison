@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T14:54:32Z",
+  "updatedAt": "2027-01-01T14:54:39Z",
   "entries": [
     {
       "key": "53154721185-1",
@@ -33,15 +33,15 @@
     {
       "key": "53154721185-3",
       "createdAt": "2027-01-01T14:53:38Z",
-      "updatedAt": "2027-01-01T14:54:32Z",
+      "updatedAt": "2027-01-01T14:54:39Z",
       "batchId": "53154721185",
       "index": 3,
       "link": "https://www.youtube.com/watch?v=zHzuOWK6pQI",
       "status": "building",
       "message": "",
-      "title": "",
-      "artist": "",
-      "id": "",
+      "title": "Copines",
+      "artist": "Aya Nakamura",
+      "id": "aya-nakamura-copines",
       "runUrl": "https://github.com/Fifoudu388/karaoke-maison/actions/runs/53154721185"
     },
     {
