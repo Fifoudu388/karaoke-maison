@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2027-01-01T10:14:24Z",
+  "updatedAt": "2027-01-01T10:24:43Z",
   "songs": [
     {
       "id": "tryo-hymne-de-nos-campagnes",
@@ -458,6 +458,25 @@
       "sizeBytes": 6005586,
       "vocalsFile": "cloclo-comme-dhabitude.vocals.mp3",
       "vocalsSizeBytes": 4003769
+    },
+    {
+      "id": "suzane-champagne",
+      "title": "Champagne",
+      "artist": "Suzane",
+      "duration": 189.8,
+      "audioFile": "suzane-champagne.mp3",
+      "lyricsFile": "suzane-champagne.json",
+      "hasVocals": true,
+      "hasLyrics": true,
+      "hasWordSync": false,
+      "source": "YouTube Music",
+      "sourceTitle": "Champagne",
+      "sourceChannel": "Suzane",
+      "sourceUrl": "https://www.youtube.com/watch?v=hcNyYyvUw7Q",
+      "addedAt": "2027-01-01T10:24:26Z",
+      "sizeBytes": 4556697,
+      "vocalsFile": "suzane-champagne.vocals.mp3",
+      "vocalsSizeBytes": 3037831
     }
   ]
 }
